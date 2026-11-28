@@ -257,15 +257,16 @@ console.log("R8 (I-H2, I-M9, double click) turning protection off and on");
   check("I-H2: on again before a Sync -> the SAME password Brightspace holds", a.data?.password === PW1 && b.data?.password === PW1 && one("SELECT password FROM quizzes WHERE ou='500' AND qi='1'").password === PW1, `${a.data?.password} ${b.data?.password}`);
 }
 
-console.log("R9 (C3, F6, F10) professor's own settings saved once; auto-protect skips their own password; drafts covered");
+console.log("R9 (C3, F6, F10) professor's own settings saved once; a quiz with their own password is protected too; drafts covered");
 { const qs = [...quizzes500, { qi: "3", name: "Own pw", active: true, has_password: true }, { qi: "4", name: "Draft", active: false, end: iso(86400e3) }, { qi: "5", name: "Over", active: true, end: iso(-86400e3) }];
   r = await call("/sync", { whoami: { id: "8001" }, courses: [{ ou: "500", name: "ECON 203", classlist: roster500, quizzes: qs }] }, { teacher: P });
-  check("auto-protect skips a quiz with the professor's own password", !one("SELECT 1 FROM quizzes WHERE ou='500' AND qi='3'"));
+  check("a quiz with the professor's own password is protected by itself (28 Nov: the Sync saves that password first)", !!one("SELECT 1 FROM quizzes WHERE ou='500' AND qi='3'"));
+  check("... it is in the Sync's protect list with nothing saved yet (the Sync saves the professor's password before its first write)", (r.data?.protect || []).some(x => String(x.qi) === "3" && x.orig_password_saved === false), JSON.stringify((r.data?.protect || []).find(x => String(x.qi) === "3")));
   check("F10: an inactive (draft) quiz that has not ended is protected", !!one("SELECT 1 FROM quizzes WHERE ou='500' AND qi='4'"));
   check("an ended quiz is not", !one("SELECT 1 FROM quizzes WHERE ou='500' AND qi='5'"));
   let bs = (await call("/bs", null, { teacher: P, get: true })).data;
   let q3 = (bs.courses.find(c => String(c.ou) === "500").quizzes || []).find(q => String(q.qi) === "3");
-  check("/bs marks it has_own_password", q3?.has_own_password === true, JSON.stringify(q3));
+  check("/bs: LOCKqz holds it (not 'has its own password' any more)", q3?.has_own_password === false && !!q3?.password, JSON.stringify(q3));
   await call("/sync-result", { results: [{ ou: "500", qi: "3", status: "set", orig_password: "prof-own-1", orig_hidden: false }] }, { teacher: P });
   await call("/sync-result", { results: [{ ou: "500", qi: "3", status: "set", orig_password: "LQ-OURS", orig_hidden: true }] }, { teacher: P });
   bs = (await call("/bs", null, { teacher: P, get: true })).data;
@@ -463,10 +464,10 @@ console.log("R-fix3 a quiz copied from a LOCKqz term (old LQ- password) is ours:
 { const qs = [...quizzes500, { qi: "61", name: "Copied quiz", active: true, has_password: true, lq_password: true }, { qi: "62", name: "Prof pw", active: true, has_password: true, lq_password: false }];
   r = await call("/sync", { whoami: { id: "8001" }, courses: [{ ou: "500", name: "ECON 203", classlist: roster500, quizzes: qs }] }, { teacher: PT });
   check("#3 LQ-format password -> auto-protected (a new LOCKqz password replaces the stale one)", (r.data?.protect || []).some(x => String(x.qi) === "61"), JSON.stringify(r.data?.protect?.map(x => x.qi)));
-  check("#3 professor's own password -> still left alone", !(r.data?.protect || []).some(x => String(x.qi) === "62"));
+  check("#3 professor's own password -> protected too (its password is saved first by the Sync)", (r.data?.protect || []).some(x => String(x.qi) === "62"));
   r = await call("/bs", null, { teacher: PT, get: true });
   const qz = ((r.data?.courses || []).find(c => String(c.ou) === "500")?.quizzes || []);
-  check("#3 /bs: copied quiz is not 'has its own password'; the professor's is", qz.find(q => String(q.qi) === "61")?.has_own_password === false && qz.find(q => String(q.qi) === "62")?.has_own_password === true, JSON.stringify(qz.map(q => [q.qi, q.has_own_password])));
+  check("#3 /bs: both held by LOCKqz, neither 'has its own password'", qz.find(q => String(q.qi) === "61")?.has_own_password === false && qz.find(q => String(q.qi) === "62")?.has_own_password === false, JSON.stringify(qz.map(q => [q.qi, q.has_own_password])));
 }
 
 console.log("R-fix8 retention runs without any Sync: 1 in PURGE_EVERY device reports carries the bounded purge");

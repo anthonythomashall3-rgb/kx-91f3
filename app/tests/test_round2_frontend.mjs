@@ -365,10 +365,10 @@ console.log("F6 / C3 the professor's own password and hidden setting are saved f
   t = syncTab(w); await t.run();
   const orig = w.apiCalls.filter(c => c.path === "/sync-result" && (c.body.results || []).some(r => r.orig_password !== undefined)).map(c => c.body.results[0]);
   const wroteOurs = w.quiz().Password !== "owl42";
-  if (wroteOurs) check("C3 orig_password sent before LOCKqz's first write", orig.length && orig[0].orig_password === "owl42" && orig[0].orig_hidden === false, JSON.stringify(orig));
-  else check("C3 professor-password quiz left alone and labelled", /has its own password/.test(t.text()), t.text().slice(0, 100));
+  // 28 Nov: a quiz with the professor's own password is protected by itself; the Sync saves that password first.
+  check("C3 the professor's own password is saved before LOCKqz's first write (not hidden: nothing else saved)", wroteOurs && orig.length && orig[0].orig_password === "owl42" && orig[0].orig_hidden !== true, JSON.stringify(orig));
   if (!wroteOurs) { await t.toggle(true); }
-  check("C3 professor ticks it -> protected", /^LQ-/.test(w.quiz().Password || ""), w.quiz().Password);
+  check("C3 protected: LOCKqz's password is in Brightspace", /^LQ-/.test(w.quiz().Password || ""), w.quiz().Password);
   await t.toggle(false);
   check("F6 unticking restores the professor's own password", w.quiz().Password === "owl42", w.quiz().Password);
   // professor's own hidden quiz (AllowOnlyUsersWithSpecialAccess) stays hidden after a gate

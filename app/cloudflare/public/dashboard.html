@@ -481,7 +481,8 @@ function refusedWhy(m){ m = String(m || "");
   return /did not stick/i.test(m) ? "Brightspace did not keep LOCKqz's password on this exam." : /\b40[13]\b/.test(m) ? "Brightspace did not let your account change this exam."
     : /\b404\b/.test(m) ? "Brightspace could not find this exam." : "Brightspace did not take the change" + (m ? ": " + m.slice(0, 120) : "."); }
 function rowSt(q){ const on = !!q.password;
-  if (!pend(q)) return on ? ["ok", "Protected"] : ["", "Not protected"];
+  let own = false; try { own = !!JSON.parse(q.orig || "{}").pw; } catch (e) {}   // the professor's own password, saved by the Sync
+  if (!pend(q)) return on ? ["ok", "Protected", own ? "Students never type a password: LOCKqz enters its own. Yours is saved and comes back if you switch LOCKqz off." : ""] : ["", "Not protected"];
   if (syncing()) return ["", "Saving…"];
   if (q.sync_err) return ["warn", "Brightspace refused", refusedWhy(q.sync_err)];
   return ["warn", on ? "On · 1 click left" : "Off · 1 click left"]; }

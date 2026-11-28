@@ -3856,7 +3856,7 @@ export async function onRequest(context) {
       const oldRoster = rosterDiff.length ? await sel("SELECT ou,user_id,name,email,username,org_id,role FROM roster WHERE ou IN (%IN%)", rosterDiff) : [];
       // Quiz lists the same way (bsq_hash): a course whose Brightspace quiz list hashes to the value saved
       // by the last full compare is stored exactly like that (triggers delete the hash on any other change
-      // to those bs_quizzes columns), so its bs_quizzes rows are not read; "own" = its ownPw quizzes then.
+      // to those bs_quizzes columns), so its bs_quizzes rows are not read ("own": its quizzes with the professor's own password).
       const ACCOM = Math.max(1, Math.min(10, Number(env.ACCOM_MULT) || 3));   // worst-case accommodation time multiplier
       const qNorm = new Map();
       for (const ou of withQuiz) {
@@ -3919,8 +3919,6 @@ export async function onRequest(context) {
       // Brightspace quizzes: same diff. bs_password_is_ours survives only while the quiz still has a password.
       // Same grouping with the course's bsq_hash row.
       const oldQ = new Map(oldBq.map(r => [String(r.ou) + "\u0000" + String(r.qi), r]));
-      const ownPw = new Set();   // quizzes that carry the professor's OWN Brightspace password (not ours)
-      for (const ou of withQuiz) if (!quizDiff.includes(ou)) { let own = []; try { own = JSON.parse(oldQh.get(ou).own || "[]"); } catch {} for (const qi of own) ownPw.add(`${ou}-${qi}`); }
       for (const ou of quizDiff) {
         const keep = new Set(), g = [], up = [], own = [];
         for (const q of byOu.get(ou).quizzes.slice(0, 1000)) {
@@ -3931,7 +3929,7 @@ export async function onRequest(context) {
           // "LQ-" + 10 hex) is ours, never the professor's: e.g. a course copied from a term LOCKqz
           // protected keeps the old code, which nobody can hand out any more -> auto-protect replaces it.
           const v = [str(q.name), q.active ? 1 : 0, str(q.start, 40), str(q.end, 40), str(q.due, 40), q.has_password ? 1 : 0, (q.has_password && (typeof q.lq_password === "boolean" ? q.lq_password : (o && Number(o.bs_password_is_ours) === 1))) ? 1 : 0, overMinOf(q, ACCOM)];
-          if (v[5] === 1 && v[6] === 0) { ownPw.add(`${ou}-${qi}`); own.push(qi); }
+          if (v[5] === 1 && v[6] === 0) own.push(qi);   // the professor's own password on it (kept in bsq_hash.own)
           if (!o || !same(o.name, v[0]) || Number(o.active) !== v[1] || !same(o.start_date, v[2]) || !same(o.end_date, v[3]) || !same(o.due_date, v[4]) || Number(o.bs_has_password) !== v[5] || Number(o.bs_password_is_ours) !== v[6] || !same(o.over_min, v[7])) up.push([ou, qi, ...v, t]);
         }
         bUp.push(...up);
@@ -3990,8 +3988,9 @@ export async function onRequest(context) {
       for (const part of chunk(mineA, 98)) st2.push(db.prepare(`DELETE FROM teacher_courses WHERE ou IN (${placeholders(part.length)}) AND teacher_id<>? AND teacher_id<>'admin' AND teacher_id NOT IN (SELECT id FROM teachers WHERE role='admin' OR verified=1)`).bind(...part, me.id));
       // Protect-by-default: quizzes that have not ended get a LOCKqz password automatically (courses you
       // instruct, paid) -- inactive (hidden/draft) ones too, so they are covered the moment they open
-      // (F10). Never a quiz with the professor's OWN Brightspace password: it is listed as "has its own
-      // password" and protected only when ticked (its password is saved first, C3).
+      // (F10). A quiz with the professor's OWN Brightspace password too: the Sync saves that password first
+      // (C3) and puts it back when LOCKqz is switched off for the exam or the class; students never need it,
+      // LOCKqz enters its own. An exam the professor switched off stays off (lockqz_off).
       const quizOus = mineA.filter(ou => Array.isArray(byOu.get(ou).quizzes));
       const paidSet = quizOus.length ? await paidOusFor(me, quizOus) : new Set();
       const autoOus = quizOus.filter(ou => paidSet.has(ou));
@@ -4029,7 +4028,6 @@ export async function onRequest(context) {
             .results.forEach(r => seen.add(String(r.ou) + "-" + String(r.qi)));
         for (const ou of autoOus.filter(o => !offSet.has(o))) for (const q of byOu.get(ou).quizzes.slice(0, 1000)) {
           const qi = String(q && q.qi || ""); if (!/^\d+$/.test(qi) || seen.has(`${ou}-${qi}`)) continue;
-          if (ownPw.has(`${ou}-${qi}`)) continue;
           const end = q.end ? Date.parse(q.end) : NaN; if (!isNaN(end) && end < Date.now()) continue;   // skip ended quizzes
           seen.add(`${ou}-${qi}`);
           add.push([rid(8), str(q.name), null, "LQ-" + rid(8), t, qi, me.id, `${ou}-${qi}`, ou, 0]);
@@ -4458,7 +4456,7 @@ export async function onRequest(context) {
           const d = by[(r.email||"").toLowerCase()] || by[(r.name||"").toLowerCase()] || [];
           const installed = d.length > 0, paid = !paidSet || paidSet.has(String(r.email||"").toLowerCase());
           return { name:r.name, email:r.email, assist: assist.get(String(r.ou) + "|" + String(r.email||"").toLowerCase()) || [], ta: !/learner|student/i.test(r.role||""), installed, paid, ready: installed && paid, platform: d[0]?.platform||null, last_seen: d[0]?.last_seen||null }; }),
-        // has_own_password: the professor's own Brightspace password is on it (auto-protect skips it).
+        // has_own_password: the professor's own Brightspace password is on it and LOCKqz does not hold the exam (yet).
         quizzes: qz.filter(q => q.ou === c.ou).map(q => ({ ...q, rules: ruleAt.get(String(q.ou) + "|" + String(q.qi)) || null, has_own_password: Number(q.bs_has_password) === 1 && Number(q.bs_password_is_ours) !== 1 && !q.lock_id })) })) });
     }
 
