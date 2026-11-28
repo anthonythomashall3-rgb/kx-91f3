@@ -86,3 +86,25 @@ jobs:
       - name: Report
         if: steps.ask.outputs.fail == '1'
         run: exit 1
+
+  keepalive:
+    # GitHub turns off a public repository's scheduled workflows (this watch, USC sections, the Microsoft Store
+    # catch-up) after 60 days without a commit. After 45 quiet days this job writes the date into keepalive.md.
+    # A commit made with the workflow's own token starts no other workflow, and the Release treats .md as docs.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { contents: write }
+    steps:
+      - name: Keep the scheduled checks on
+        env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+        run: |
+          last=$(gh api "repos/$REPO/commits?per_page=1" --jq '.[0].commit.committer.date')
+          age=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 86400 ))
+          echo "newest commit: $last ($age days ago)"
+          [ "$age" -lt 45 ] && exit 0
+          sha=$(gh api "repos/$REPO/contents/keepalive.md" --jq .sha 2>/dev/null) || sha=""
+          case "$sha" in [0-9a-f]*) ;; *) sha="" ;; esac
+          day=$(date -u +%F)
+          body=$(printf 'Scheduled checks kept on: %s\n' "$day" | base64 -w0)
+          gh api -X PUT "repos/$REPO/contents/keepalive.md" -f message="keepalive.md: scheduled checks kept on ($day)" \
+            -f content="$body" ${sha:+-f sha="$sha"} --jq .commit.sha

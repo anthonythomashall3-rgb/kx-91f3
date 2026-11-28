@@ -91,8 +91,9 @@ jobs:
     needs: test
     if: needs.test.outputs.mac == 'true'
     # The package holds scripts only (the same package for Apple silicon and Intel). When GitHub has no Apple silicon
-    # machine free ("not acquired by Runner"), "Re-run failed jobs" builds and signs it on an Intel Mac instead.
-    runs-on: ${{ github.run_attempt == 1 && 'macos-latest' || 'macos-15-intel' }}
+    # machine free ("not acquired by Runner"), "Re-run failed jobs" builds and signs it on an Intel Mac instead; a
+    # third run is on Apple silicon again (GitHub's last Intel Mac image, macos-15-intel, ends in 2027).
+    runs-on: ${{ github.run_attempt == 2 && 'macos-15-intel' || 'macos-latest' }}
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -128,7 +129,13 @@ jobs:
     needs: test
     if: needs.test.outputs.mac == 'true'
     runs-on: macos-15-intel
+    # "started" is set by the first step: a run that never got an Intel Mac (GitHub retires macos-15-intel, its last
+    # Intel image, in 2027) does not hold the release back; a test that ran and failed does.
+    outputs:
+      started: ${{ steps.start.outputs.started }}
     steps:
+      - id: start
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - name: Build the .pkg, install it, lock/unlock, uninstall (Intel)
         run: bash app/tests/test_mac_install.sh
@@ -363,7 +370,7 @@ jobs:
       always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.test.result == 'success' && needs.test.outputs.deploy == 'true' &&
       (needs.mac.result == 'success' || needs.mac.result == 'skipped') &&
-      (needs.mac_intel.result == 'success' || needs.mac_intel.result == 'skipped') &&
+      (needs.mac_intel.result == 'success' || needs.mac_intel.result == 'skipped' || needs.mac_intel.outputs.started != 'true') &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
       (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
       (needs.android.result == 'success' || needs.android.result == 'skipped')
@@ -371,6 +378,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - name: Intel Mac test
+        if: needs.mac_intel.result != 'success' && needs.mac_intel.result != 'skipped'
+        run: echo "::warning::The Intel Mac install test never started (GitHub had no Intel Mac); the Apple silicon Mac test passed."
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
