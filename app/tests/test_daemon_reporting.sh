@@ -460,7 +460,7 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-LOCKqz-Token: $TOKEN
 [ "$code" = 200 ] && ok "master (root) token unlocks at once (installer tests, admin)" || bad "root unlock answered $code"
 kill $DPID9 $MPID9 2>/dev/null
 
-echo "T19 (10 Nov) the 10-minute 'server unreachable' wait starts again for every quiz"
+echo "T19 (10 Nov; 28 Nov) server unreachable: the unlock waits, and no hold carries into the next quiz"
 CTRL_PORT=$(free_port); DEAD=$(free_port); mkdir -p "$TMP/j"; cp "$APP/mac/blocklist.txt" "$TMP/j/"; printf %s "$TOKEN" > "$TMP/j/helper.token"
 printf '{ "port": %s, "api_base": "http://127.0.0.1:%s/api", "device_id": "itest-wait" }\n' "$CTRL_PORT" "$DEAD" > "$TMP/j/config.json"
 echo "{\"console\": $SUID, \"alive\": [$SUID]}" > "$TMP/j/sessions.json"
@@ -469,13 +469,13 @@ sleep 6
 UH="X-LOCKqz-Token: $(cat "$TMP/j/tokens/$SUID" 2>/dev/null)"
 curl -s -X POST -H "$UH" -H 'Content-Type: application/json' -d '{"quiz_id":"98765-1"}' "http://127.0.0.1:$CTRL_PORT/lock" >/dev/null
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 -X POST -H "$UH" -H 'Content-Type: application/json' -d '{"quiz_id":"98765-1","reason":"quiz_submitted"}' "http://127.0.0.1:$CTRL_PORT/unlock")
-[ "$code" = 202 ] && [ "$(stj '"ask_fail_since" in s')" = True ] && ok "server unreachable: the unlock waits (202) and the wait has started" || bad "unreachable server: unlock answered $code, $(stj 's')"
+[ "$code" = 202 ] && [ "$(stj 's["state"]=="locked"')" = True ] && ok "server unreachable: the unlock waits (202), AI stays off" || bad "unreachable server: unlock answered $code, $(stj 's')"
 curl -s -o /dev/null -X POST -H "X-LOCKqz-Token: $TOKEN" -H 'Content-Type: application/json' -d '{"quiz_id":"98765-1"}' "http://127.0.0.1:$CTRL_PORT/unlock"
-[ "$(stj 's["state"]=="unlocked" and "ask_fail_since" not in s and "hold_until" not in s and not s.get("release_pending")')" = True ] && ok "quiz over: its wait and hold are forgotten" || bad "left after the unlock: $(stj 's')"
+[ "$(stj 's["state"]=="unlocked" and "hold_until" not in s and not s.get("release_pending")')" = True ] && ok "quiz over: its hold is forgotten" || bad "left after the unlock: $(stj 's')"
 curl -s -X POST -H "$UH" -H 'Content-Type: application/json' -d '{"quiz_id":"98765-2"}' "http://127.0.0.1:$CTRL_PORT/lock" >/dev/null
-[ "$(stj 's["state"]=="locked" and "ask_fail_since" not in s and "hold_until" not in s and not s.get("release_pending")')" = True ] && ok "the next quiz starts with no wait carried over" || bad "carried into the next quiz: $(stj 's')"
+[ "$(stj 's["state"]=="locked" and "hold_until" not in s and not s.get("release_pending")')" = True ] && ok "the next quiz starts with no hold carried over" || bad "carried into the next quiz: $(stj 's')"
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 -X POST -H "$UH" -H 'Content-Type: application/json' -d '{"quiz_id":"98765-2","reason":"quiz_left"}' "http://127.0.0.1:$CTRL_PORT/unlock")
-[ "$code" = 202 ] && ok "next quiz, server unreachable: waits again from the start" || bad "next quiz unlock answered $code"
+[ "$code" = 202 ] && ok "next quiz, server unreachable: waits again" || bad "next quiz unlock answered $code"
 kill $DPID10 2>/dev/null
 
 echo "T20 (10 Nov) a quiz in a class not using LOCKqz: AI comes back at once, nothing reported"
@@ -527,7 +527,7 @@ for mode in busy html; do
   q="98765-$([ $mode = busy ] && echo 31 || echo 32)"; rm -f "$LOG14.busy" "$LOG14.html" "$LOG14.go"; touch "$LOG14.$mode"
   curl -s -X POST -H "$UH" -H 'Content-Type: application/json' -d "{\"quiz_id\":\"$q\"}" "http://127.0.0.1:$CTRL_PORT/lock" >/dev/null; sleep 1
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 60 -X POST -H "$UH" -H 'Content-Type: application/json' -d "{\"quiz_id\":\"$q\",\"reason\":\"quiz_left\"}" "http://127.0.0.1:$CTRL_PORT/unlock")
-  [ "$code" = 202 ] && [ "$(stj 's["state"]=="locked" and "ask_fail_since" in s')" = True ] && ok "$([ $mode = busy ] && echo '503 server_busy' || echo 'an HTML page with 200') answers the ask: AI stays off (202), the 10-minute wait starts" || bad "$mode: unlock answered $code, $(stj 's')"
+  [ "$code" = 202 ] && [ "$(stj 's["state"]=="locked"')" = True ] && ok "$([ $mode = busy ] && echo '503 server_busy' || echo 'an HTML page with 200') answers the ask: AI stays off (202)" || bad "$mode: unlock answered $code, $(stj 's')"
   curl -s -o /dev/null -X POST -H "X-LOCKqz-Token: $TOKEN" -H 'Content-Type: application/json' -d "{\"quiz_id\":\"$q\"}" "http://127.0.0.1:$CTRL_PORT/unlock"
 done
 rm -f "$LOG14.busy" "$LOG14.html"; touch "$LOG14.go"

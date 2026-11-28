@@ -3,8 +3,8 @@
 #      turned-in page took the place of its attempt page in the same window, same Brightspace host; attempt = an
 #      attempt page was seen (never "none" when the exam was seen by its title only, or for an adopted lock).
 #   F  the exam's own Firefox, already running when the lock began, is restarted once (Restart-QuizFirefox).
-#   K  the helper passes the agent's view on as booleans (LQ-Seen); an unlock LOCKqz did not answer is held, and
-#      offline the 10 minutes after which it stands do not start (LQ-AskWait); a SSH rule for the quiz only.
+#   K  the helper passes the agent's view on as booleans (LQ-Seen); an unlock LOCKqz did not answer is held however
+#      long (28 Nov: no 10-minute rule); a SSH rule for the quiz only.
 $ErrorActionPreference = "Stop"
 $Win = Join-Path $PSScriptRoot "..\windows"
 $pass = 0; $fail = 0
@@ -82,24 +82,15 @@ $r = Restart-QuizFirefox "firefox" ([DateTime]::UtcNow)
 Check "a Firefox started after the lock (it read the quiz policies) is left alone" ((-not $r) -and $script:stopped.Count -eq 0 -and $script:started.Count -eq 0)
 Remove-Item Function:\Get-Process, Function:\Stop-Process, Function:\Start-Process, Function:\Start-Sleep
 
-Write-Host "K the helper: the agent's view as booleans; no answer + offline never lets an unlock stand"
-foreach ($t in (FuncTexts "lockqzd.ps1" @("LQ-Seen","LQ-AskWait"))) { . ([scriptblock]::Create($t)) }
+Write-Host "K the helper: the agent's view as booleans; no answer from LOCKqz never lets an unlock stand"
+foreach ($t in (FuncTexts "lockqzd.ps1" @("LQ-Seen"))) { . ([scriptblock]::Create($t)) }
 $v = LQ-Seen ([pscustomobject]@{ sub = $true; attempt = $false; extra = 1 })
 Check "booleans passed on" ($v.sub -eq $true -and $v.attempt -eq $false -and $v.Keys.Count -eq 2)
 $v = LQ-Seen ([pscustomobject]@{ sub = "yes"; attempt = "no" })
 Check "anything else is not true" ($v.sub -eq $false -and $null -eq $v.attempt)
 Check "nothing sent -> nothing" ($null -eq (LQ-Seen $null) -and $null -eq (LQ-Seen "x"))
-$now = [int64]1800000000
-$w = LQ-AskWait $null $now $false
-Check "offline: held, the 10 minutes not started" ($w.held -and $null -eq $w.since)
-$w = LQ-AskWait ($now - 3600) $now $false
-Check "offline an hour after the first failed ask: still held, the count dropped" ($w.held -and $null -eq $w.since)
-$w = LQ-AskWait $null $now $true
-Check "online, no answer: held, the 10 minutes start now" ($w.held -and $w.since -eq $now)
-$w = LQ-AskWait ($now - 599) $now $true
-Check "online 9:59 later: still held" ($w.held)
-$w = LQ-AskWait ($now - 601) $now $true
-Check "online 10 minutes with no answer from LOCKqz: it stands (unchanged)" (-not $w.held)
+$dsrc = Get-Content (Join-Path $Win "lockqzd.ps1") -Raw
+Check "no answer from LOCKqz holds the unlock, however long (no LQ-AskWait, no 10-minute timer)" ($dsrc.Contains('if ((-not $answered) -or (($r.data.hold -is [bool]) -and $r.data.hold)) { $held = $true }') -and -not $dsrc.Contains("LQ-AskWait") -and -not $dsrc.Contains("ask_fail_since"))
 $eng = Get-Content (Join-Path $Win "lockqz.ps1") -Raw
 Check "SSH (port 22) is blocked for a quiz, not for Test it now (a vpn- rule)" ($eng -match '@\{ n = "\$FwTag-vpn-ssh"; p = @\{ Protocol = "TCP"; RemotePort = 22 \} \}')
 Check "ssh / PuTTY / Termius and Android emulators are on the closed lists" ($eng -match '"ssh","putty"' -and $eng -match '"HD-Player"' -and $eng -match '"Proxifier"')

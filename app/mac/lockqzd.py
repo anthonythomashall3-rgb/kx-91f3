@@ -24,7 +24,7 @@
 - Set LOCKQZ_DRYRUN=1 in the environment to run unprivileged for testing (the engine
   makes no system changes).
 """
-import base64, hashlib, hmac, json, os, platform, re, secrets, shutil, ssl, subprocess, tempfile, threading, time
+import base64, hashlib, hmac, json, os, platform, re, secrets, shutil, signal, ssl, subprocess, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -36,7 +36,7 @@ KEEPFILE = os.environ.get("LOCKQZ_KEEP_FILE") or os.path.join(os.path.dirname(BL
 CONF_PATHS = ([os.environ["LOCKQZ_CONFIG"]] if os.environ.get("LOCKQZ_CONFIG") else []) + \
              ["/Library/Application Support/LOCKqz/config.json",
               os.path.join(HERE, "config.json")]
-VERSION = "0.6.51"
+VERSION = "0.6.52"
 # Cloudflare blocks the default "Python-urllib" user agent (403) — always send our own.
 UA = {"User-Agent": "LOCKqz/%s (macOS)" % VERSION}
 
@@ -352,7 +352,8 @@ UPDATE_NEVER = {"config.json", "device.key", "active_lock.json", "lockqzd.log", 
 
 STATE = {"state": "unlocked", "quiz_id": None, "student": CONF.get("student"),
          "locked_at": None, "locked_since": 0.0, "max_minutes": MAX_MIN, "cap_at": 0.0, "end_known": False,
-         "mono_since": None, "owner_uid": None, "unlock_pending": False, "capped_quiz": None, "capped_at": 0.0, "capped_reason": None}
+         "mono_since": None, "owner_uid": None, "unlock_pending": False, "capped_quiz": None, "capped_at": 0.0, "capped_reason": None,
+         "quiz_app": None}
 LOCK = threading.Lock()
 QUIZ_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 UNLOCK_REASONS = {"quiz_submitted", "quiz_left", "quiz_tab_closed"}   # what the agent may say
@@ -465,7 +466,6 @@ def unlock_now(qid):
     the watcher retries every cycle. Caller holds LOCK."""
     STATE.update(state="unlocked", quiz_id=None, locked_at=None, locked_since=0.0, owner_uid=None, release_pending=False)
     STATE.pop("hold_until", None)
-    STATE.pop("ask_fail_since", None)   # the 10-minute "server unreachable" wait starts again for the next quiz
     set_assist(None, [])
     set_rules(None, None)
     ok = engine("unlock")
@@ -645,21 +645,6 @@ def call(path, body, signed=True):
                 log("post %s failed after retries: %s" % (path, e)); return (0, None)
             time.sleep(2 * (attempt + 1))
     return (0, None)
-
-def online():
-    """Does the internet answer at all (two neutral pages, no proxy, a few seconds)? While it does not, an unlock
-    that could not reach LOCKqz is not counted toward the 10 minutes after which it stands: a computer cut off
-    from the network has no network AI either, and the block stays until LOCKqz answers again."""
-    op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    for u in ("http://www.gstatic.com/generate_204", "http://captive.apple.com/hotspot-detect.html"):
-        try:
-            with op.open(urllib.request.Request(u, headers=UA), timeout=4) as r:
-                if 200 <= r.status < 400: return True
-        except urllib.error.HTTPError as e:
-            if 200 <= e.code < 500: return True   # an answer (a captive portal too) = this computer is online
-        except Exception:
-            pass
-    return False
 
 def seen_of(v):
     """The agent's view of the exam attempt (sent with its unlock): only these two answers, as booleans."""
@@ -1008,6 +993,114 @@ def watcher():
         try: last_beat = watch_once(cycles, last_beat)
         except Exception as e: log("watcher cycle failed: %s" % e)
 
+# ---------- browsers no policy reaches, and the student's own agent ----------
+# The agent (the student's own process) closes the browsers no LOCKqz policy reaches and keeps Safari's AI
+# answers off (Safari has no policy layer). The student can stop it (kill -STOP) or unload it, so on the Mac the
+# helper (root) closes those browsers itself in every lock pass, brings a stopped or unloaded agent back, closes
+# Safari while the agent is not working (also when the quiz is in Safari, if the agent was stopped on purpose) and
+# reports it. Chrome, Edge, Brave, Vivaldi, Arc and Firefox keep their policies whatever the agent does.
+POLICED_IDS = frozenset({"com.apple.Safari", "com.apple.SafariTechnologyPreview",
+               "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+               "com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+               "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly", "org.chromium.Chromium",
+               "com.vivaldi.Vivaldi", "company.thebrowser.Browser", "org.mozilla.firefox",
+               "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "org.mozilla.librewolf",
+               "net.waterfox.waterfox", "one.ablaze.floorp", "app.zen-browser.zen", "net.mullvad.mullvadbrowser",
+               "org.torproject.torbrowser"})   # = POLICED_IDS of lockqz-agent.py (test_sweep41 keeps them equal)
+SAFARI_APPS = ("Safari", "Safari Technology Preview")
+APP_MAIN = re.compile(r"^(/.*/([^/]+)\.app)/Contents/MacOS/[^/]+$")
+AGENT_JOB, AGENT_PLIST, AGENT_PY = "com.lockqz.agent", "/Library/LaunchAgents/com.lockqz.agent.plist", os.path.join(HERE, "lockqz-agent.py")
+GUARD = {"quiz": None, "bad_since": None, "told": False}
+_BUNDLES = {}
+
+def bundle_info(app):
+    """(bundle id, opens http(s) links) of an .app bundle, cached."""
+    if app not in _BUNDLES:
+        bid, web = "", False
+        try:
+            import plistlib
+            with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f: info = plistlib.load(f)
+            bid = str(info.get("CFBundleIdentifier") or "")
+            for t in info.get("CFBundleURLTypes") or []:
+                if {"http", "https"} & {str(x).lower() for x in (t.get("CFBundleURLSchemes") or [])}: web = True
+        except Exception: pass
+        _BUNDLES[app] = (bid, web)
+    return _BUNDLES[app]
+
+def ps_rows(col):
+    """[(pid, uid, stat, <col>)] of every process from one ps (col: comm = the program file, command = with its
+    arguments), [] when ps fails."""
+    try: out = subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "uid=", "-o", "stat=", "-o", col + "="], capture_output=True, text=True, timeout=5).stdout
+    except Exception: return []
+    rows = []
+    for l in out.splitlines():
+        p = l.split(None, 3)
+        if len(p) == 4 and p[0].isdigit() and p[1].isdigit(): rows.append((int(p[0]), int(p[1]), p[2], p[3].strip()))
+    return rows
+
+def close_unpoliced(keep=None, rows=None, kill=os.kill):
+    """Every running app that opens http(s) links and is not a browser LOCKqz polices (Opera, Orion, Dia, a
+    re-signed Chrome copy ...) is closed, never the quiz's own browser. -> the names closed."""
+    names = []
+    for pid, _, _, comm in (ps_rows("comm") if rows is None else rows):
+        m = APP_MAIN.match(comm)
+        if not m or "/System/" in comm or m.group(2) == keep: continue
+        bid, web = bundle_info(m.group(1))
+        if web and bid not in POLICED_IDS and not bid.startswith("com.lockqz"):
+            try: kill(pid, signal.SIGKILL); names.append(m.group(2))
+            except Exception: pass
+    return names
+
+def agent_health(uid, rows=None, job=None):
+    """'ok' | 'stopped' (an agent process frozen with kill -STOP) | 'gone' (launchd has no LOCKqz agent job for the
+    account: unloaded) | 'missing' (no agent process running) for <uid>'s LOCKqz agent; job = launchctl's exit code."""
+    mine = [(pid, st) for pid, u, st, cmd in (ps_rows("command") if rows is None else rows) if u == uid and AGENT_PY in cmd]
+    if any("T" in st for _, st in mine): return "stopped"
+    if job is None:
+        try: job = subprocess.run(["launchctl", "print", "gui/%d/%s" % (uid, AGENT_JOB)], capture_output=True, text=True, timeout=5).returncode
+        except Exception: job = 0
+    if job == 113: return "gone"   # launchctl: "Could not find service"
+    return "ok" if any("Z" not in st for _, st in mine) else "missing"
+
+def guard_agent(qid, uid, keep, now, health=None, rows=None, kill=os.kill, run=subprocess.run):
+    """One look (every lock pass) at <uid>'s agent while <qid> is locked; acts on a stopped, unloaded or missing one
+    (missing: after 30 s, launchd restarts a crashed agent within seconds). -> (health, Safari pids closed, report?)"""
+    if GUARD["quiz"] != qid: GUARD.update(quiz=qid, bad_since=None, told=False)
+    h = health or agent_health(uid)
+    if h == "ok":
+        GUARD["bad_since"] = None; return h, [], False
+    if GUARD["bad_since"] is None: GUARD["bad_since"] = now
+    if h == "missing" and now - GUARD["bad_since"] < 30: return h, [], False
+    if h == "stopped":
+        for pid, u, st, cmd in (ps_rows("command") if rows is None else rows):
+            if u == uid and AGENT_PY in cmd and "T" in st:
+                try: kill(pid, signal.SIGCONT)
+                except Exception: pass
+    try:
+        if h == "gone": run(["launchctl", "bootstrap", "gui/%d" % uid, AGENT_PLIST], capture_output=True, timeout=10)
+        elif h == "missing": run(["launchctl", "kickstart", "gui/%d/%s" % (uid, AGENT_JOB)], capture_output=True, timeout=10)
+    except Exception: pass
+    closed = []
+    if h == "stopped" or (keep and keep not in SAFARI_APPS):   # the quiz's browser unknown (an older agent): Safari only when stopped
+        for pid, u, _, comm in (ps_rows("comm") if rows is None else rows):
+            m = APP_MAIN.match(comm)
+            if m and u == uid and m.group(2) in SAFARI_APPS:
+                try: kill(pid, signal.SIGKILL); closed.append(pid)
+                except Exception: pass
+    first = not GUARD["told"]; GUARD["told"] = True
+    return h, closed, first
+
+def guard_browsers(qid):
+    """Mac only, in every lock pass, outside LOCK: the two jobs above."""
+    if IS_LINUX or DRYRUN == "1" or platform.system() != "Darwin": return
+    uid, keep = STATE.get("owner_uid"), STATE.get("quiz_app")
+    shut = close_unpoliced(keep)
+    if shut: log("closed (no AI policy reaches them): %s" % ", ".join(sorted(set(shut))))
+    if not isinstance(uid, int) or uid <= 0 or console_uid() != uid: return
+    h, closed, first = guard_agent(qid, uid, keep, time.time())
+    if h != "ok" and (closed or first): log("agent %s during the quiz: brought back%s" % (h, ", Safari closed" if closed else ""))
+    if first and h != "ok": report("tamper", {"quiz_id": qid, "detail": "agent_" + h})
+
 def watch_once(cycles, last_beat):
     do_cap = do_tamper = do_beat = cap_end_known = False; qid = None
     share_token(console_uid())   # the student who is logged in now can reach the helper
@@ -1049,6 +1142,9 @@ def watch_once(cycles, last_beat):
                 STATE["unlock_pending"] = False; clear_lock(); log("pending unlock completed")
     if do_cap:    report("unlock", {"quiz_id": qid, "detail": {"reason": "cap", "end_known": cap_end_known}}); return last_beat
     if do_tamper: report("tamper", {"quiz_id": qid, "detail": "hosts_block_removed"})
+    if qid and STATE["state"] == "locked" and STATE["quiz_id"] == qid:
+        try: guard_browsers(qid)
+        except Exception as e: log("browser guard failed: %s" % e)
     # Liveness ping: proves the helper is still running. If the student kills it
     # mid-quiz these stop, last_lock goes stale, and the teacher's live monitor
     # flags "helper killed". UPDATE-only on the server — tiny at finals scale.
@@ -1173,12 +1269,14 @@ class H(BaseHTTPRequestHandler):
                 STATE.update(state="locked", quiz_id=qid, unlock_pending=False,
                              student=_student(body.get("student"), STATE["student"]))
                 if who != "root": STATE["owner_uid"] = who   # this account's quiz (or a lock it took over)
+                app = re.sub(r"[^A-Za-z0-9 ._-]", "", str(body.get("app") or ""))[:60]
+                if app or not same: STATE["quiz_app"] = app or None   # the browser the quiz is in (the agent names it)
                 if not same:   # a repeat /lock for the running quiz never extends the cap
                     now = time.time()
                     STATE.update(max_minutes=mx, locked_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                                  locked_since=now, cap_at=now + mx * 60, end_known=False, mono_since=steady(),
                                  release_pending=False)
-                    for k in ("hold_until", "ask_fail_since"): STATE.pop(k, None)   # another quiz's hold never carries over
+                    STATE.pop("hold_until", None)   # another quiz's hold never carries over
                     set_assist(None, []); set_rules(None, None)   # another quiz's allowance and rules never carry over
                 if STATE["capped_quiz"] == qid: forget_capped()
                 save_lock(); engine("lock")
@@ -1216,22 +1314,15 @@ class H(BaseHTTPRequestHandler):
                 # itself before the quiz end. The server is asked first; it vouches for the end (Brightspace's
                 # submission seen by the professor's Sync tab, or the quiz end) or, while the gate runs, says
                 # HOLD: the block stays, the helper beats every 30 s and the server releases it on the next
-                # beat after the submission arrives (or at the end). Server unreachable for 10 min -> stands.
+                # beat after the submission arrives (or at the end).
                 det["ask"] = True
                 code, j = report("unlock", {"quiz_id": qid, "detail": det})
-                # Only LOCKqz's own answer decides (HTTP 200 + ok). An error page, a busy or rate-limited server
-                # (free-plan limits in finals week) or a blocked connection counts as no answer: the block
-                # stays, and only 10 minutes without any answer let the unlock stand.
+                # Only LOCKqz's own answer decides (HTTP 200 + ok). No answer (offline, an error page, a busy or
+                # rate-limited server, a network that lets everything through but LOCKqz) holds the block, however
+                # long: it ends when LOCKqz answers (the watcher asks every 30 s) or at the lock's own cap (the quiz
+                # end + 15 min when the server named it, else 6 h).
                 answered = code == 200 and isinstance(j, dict) and j.get("ok") is True
-                hold = answered and j.get("hold") is True
-                if not answered:
-                    up = online()   # outside LOCK: a few seconds at most
-                    with LOCK:
-                        if up: STATE.setdefault("ask_fail_since", time.time())
-                        else: STATE.pop("ask_fail_since", None)   # offline: the 10 minutes start once the internet is back
-                        hold = not up or time.time() - STATE["ask_fail_since"] < 600
-                else:
-                    with LOCK: STATE.pop("ask_fail_since", None)
+                hold = not answered or j.get("hold") is True
                 if hold:
                     with LOCK:
                         if STATE["state"] == "locked" and STATE["quiz_id"] == qid:   # still this quiz (the answer took a while)

@@ -1250,7 +1250,7 @@ class Agent:
                 dialog("Opera cannot turn its AI off during a quiz.\n\nOpen this quiz in Chrome, Safari, Edge or Firefox to take it.")
             log("quiz %s is open in %s (no AI policy) - not locked, no password" % (quiz, app)); return
         try:
-            r = self.helper("/lock", {"quiz_id": quiz, "student": self.student, "url": url})
+            r = self.helper("/lock", {"quiz_id": quiz, "student": self.student, "url": url, "app": app or ""})
             if isinstance(r, dict) and r.get("not_protected"):
                 # Not LOCKqz's quiz (a class or exam not using LOCKqz): nothing locked, nothing closed, nothing
                 # said. Asked again every 3 minutes while its page stays open (its professor may turn LOCKqz on).
@@ -1552,7 +1552,7 @@ class Agent:
                     return
                 if st.get("state") not in ("locked", "developer"):
                     log("helper not locked during an open quiz (%s) — re-locking" % st.get("state"))
-                    rl = self.helper("/lock", {"quiz_id": self.quiz, "student": self.student, "url": self.url or ""})
+                    rl = self.helper("/lock", {"quiz_id": self.quiz, "student": self.student, "url": self.url or "", "app": self.quiz_app or ""})
                     if isinstance(rl, dict) and rl.get("not_protected"):
                         self.nolock[self.quiz] = now + NOLOCK_AGAIN; log("not protected: %s - not locked" % self.quiz)
                         self.locked, self.quiz, self.url, self.missing_since = False, None, None, None

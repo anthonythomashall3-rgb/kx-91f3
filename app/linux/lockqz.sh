@@ -55,6 +55,11 @@ AI_APPS=(chatgpt ChatGPT claude Claude claude-desktop copilot perplexity ollama 
          open-whispr OpenWhispr lobehub-desktop LobeHub
          notion Notion notion-app canva slack Slack evernote
          whatsapp WhatsApp whatsapp-desktop telegram-desktop Telegram telegram discord Discord messenger Messenger)
+# Browsers no LOCKqz policy reaches (Opera; the distinctive names of the agent's OTHER_BROWSERS): the agent closes them
+# too, the engine closes them itself in every lock pass, so a stopped agent opens nothing.
+NO_POLICY_BROWSERS=(opera opera-beta opera-developer thorium thorium-browser ungoogled-chromium qutebrowser epiphany epiphany-browser
+                    falkon konqueror midori palemoon basilisk seamonkey icecat slimjet yandex-browser yandex_browser naver-whale
+                    maxthon sidekick wavebox iridium cent-browser otter-browser luakit nyxt)
 LOCAL_MODEL_PROCS=(ollama llama-server llama-cli llama-run llamafile koboldcpp localai local-ai lm-studio-server jan-server gpt4all
                    vllm lms ollama_llama_server llama-mtmd-cli cortex cortex-server open-webui lmdeploy sglang lemonade-server text-generation-launcher foundry Inference.Service.Agent)
 LOCAL_MODEL_CMD_RES=('/bin/mlx_lm[._][a-z_]+( |$)' ' -m mlx_lm([. ]|$)' '/bin/vllm( |$)' ' -m vllm[. ]' ' -m llama_cpp\.server( |$)'
@@ -161,6 +166,7 @@ close_apps() {
   _kill_list "local-model" "${LOCAL_MODEL_PROCS[@]}"; _kill_cmd_res "${LOCAL_MODEL_CMD_RES[@]}"
   _kill_list "VPN" "${VPN_APPS[@]}"; _kill_list "VM" "${VM_APPS[@]}"
   _kill_list "remote-desktop" "${REMOTE_APPS[@]}"; _kill_list "overlay" "${OVERLAY_APPS[@]}"
+  _kill_list "browser without AI policy" "${NO_POLICY_BROWSERS[@]}"
   # WireGuard / OpenVPN interfaces brought up by a tool that is now gone: take them down too.
   if [ "$DRYRUN" != "1" ] && command -v ip >/dev/null 2>&1; then
     local i

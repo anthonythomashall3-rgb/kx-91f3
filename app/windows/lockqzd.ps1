@@ -10,7 +10,7 @@
 # shipped with the install (update.pub.xml), downloads each listed file, checks its SHA-256, swaps
 # the files in and restarts both tasks. Anything wrong leaves the install exactly as it was.
 $ErrorActionPreference = "SilentlyContinue"
-$Version = "0.6.51"
+$Version = "0.6.52"
 $Here  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Engine = Join-Path $Here "lockqz.ps1"
 $ConfPath = if ($env:LOCKQZ_CONFIG) { $env:LOCKQZ_CONFIG } else { "$env:ProgramData\LOCKqz\config.json" }
@@ -376,28 +376,6 @@ function Stop-Test {
 # Cheap in-process check of the hosts block (same marker as the engine), for /status.
 $HostsFile = "$env:WINDIR\System32\drivers\etc\hosts"
 function HostsLocked { try { [IO.File]::ReadAllText($HostsFile) -match [regex]::Escape("# LOCKqz START") } catch { $false } }
-function Test-Online {
-  # Does the internet answer at all (two neutral pages, no proxy, a few seconds)? While it does not, an unlock that
-  # could not reach LOCKqz is not counted toward the 10 minutes after which it stands: a PC cut off from the
-  # network has no network AI either, and the block stays until LOCKqz answers again.
-  foreach ($u in @("http://www.msftconnecttest.com/connecttest.txt", "http://www.gstatic.com/generate_204")) {
-    try {
-      $rq = [System.Net.HttpWebRequest]::Create($u); $rq.Proxy = $null; $rq.Timeout = 4000; $rq.AllowAutoRedirect = $false
-      $rs = $rq.GetResponse(); $c = [int]$rs.StatusCode; $rs.Close()
-      if ($c -ge 200 -and $c -lt 500) { return $true }
-    } catch [System.Net.WebException] {
-      if ($_.Exception.Response) { $c = [int]$_.Exception.Response.StatusCode; if ($c -ge 200 -and $c -lt 500) { return $true } }
-    } catch { }
-  }
-  return $false
-}
-function LQ-AskWait($failSince, [int64]$now, [bool]$up) {
-  # LOCKqz did not answer an unlock ask: -> @{ held; since }. Online: held for 10 minutes from the first ask that
-  # got no answer, then it stands. Offline: held, and the 10 minutes start only once the internet is back.
-  if (-not $up) { return @{ held = $true; since = $null } }
-  $s = if ($failSince) { [int64]$failSince } else { $now }
-  return @{ held = (($now - $s) -lt 600); since = $s }
-}
 function LQ-Seen($v) {
   # The agent's view of the exam attempt (sent with its unlock): only these two answers, as booleans.
   if ($null -eq $v -or ($v -is [string])) { return $null }
@@ -513,7 +491,7 @@ function Release-Quiz($q, [string]$reason, [bool]$report = $true) {
   if (($State.state -ne "locked") -or ($State.quiz_id -ne $q)) { return $false }
   $State.capped_quiz = $q; $State.capped_at = [int64][DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $State.capped_reason = $reason
   $State.state = "unlocked"; $State.quiz_id = $null; $State.locked_since = 0; $State.cap_at = 0; $State.applied = $false
-  $State.release_pending = $false; $State.hold_until = $null; $State.ask_fail_since = $null
+  $State.release_pending = $false; $State.hold_until = $null
   $ok = (Engine "unlock") -cmatch "LOCKqz: UNLOCKED"   # if not, the watcher finishes it within 15 s
   Clear-Lock
   if ($report) { Report "unlock" @{ reason = $reason; requester = "server"; engine_ok = $ok } $null $q | Out-Null }
@@ -558,7 +536,7 @@ $watcher.AddScript({
       if (($State.state -eq "locked") -and $q -and ($State.quiz_id -eq $q)) {
         $State.capped_quiz = $q; $State.capped_at = [int64][DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $State.capped_reason = $reason
         $State.state = "unlocked"; $State.quiz_id = $null; $State.locked_since = 0; $State.cap_at = 0; $State.applied = $false
-        $State.release_pending = $false; $State.hold_until = $null; $State.ask_fail_since = $null
+        $State.release_pending = $false; $State.hold_until = $null
         $ok = (WEngine "unlock") -cmatch "LOCKqz: UNLOCKED"
         Remove-Item -Path $lf -Force -ErrorAction SilentlyContinue
         $did = $true
@@ -777,7 +755,7 @@ while ($listener.IsListening) {
         $State.cap_at = [int64]$State.locked_since + 60 * [int64]$State.max_minutes; $State.end_known = $false
         $State.mono_since = [int64]([Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency)
         Set-Assist $null @() | Out-Null; Set-Rules $null $null | Out-Null   # another quiz's allowance and rules never carry over
-        $State.release_pending = $false; $State.hold_until = $null; $State.ask_fail_since = $null   # nor another quiz's hold
+        $State.release_pending = $false; $State.hold_until = $null   # nor another quiz's hold
       }
       if ($State.capped_quiz -eq $body.quiz_id) { $State.capped_quiz = $null; $State.capped_at = 0; $State.capped_reason = $null }
       $ok = (Engine "lock") -cmatch "LOCKqz: LOCKED"
@@ -819,21 +797,18 @@ while ($listener.IsListening) {
         else {
           $det.ask = $true
           $r = Report "unlock" $det $null $q
-          # Only LOCKqz's own answer decides (HTTP 200 + ok). An error page, a busy or rate-limited server or a
-          # blocked connection counts as no answer: the block stays; only 10 minutes without an answer let it go.
+          # Only LOCKqz's own answer decides (HTTP 200 + ok). No answer (offline, an error page, a busy or rate-limited
+          # server, a network that lets everything through but LOCKqz) holds the block, however long: it ends when
+          # LOCKqz answers (the watcher asks every 30 s) or at the lock's own cap (the quiz end + 15 min, else 6 h).
           $answered = ($r.code -eq 200) -and ($null -ne $r.data) -and ($r.data -isnot [string]) -and ($r.data.ok -is [bool]) -and $r.data.ok
-          if ($answered -and ($r.data.hold -is [bool]) -and $r.data.hold) { $held = $true }
-          elseif (-not $answered) {
-            $w = LQ-AskWait $State.ask_fail_since $now (Test-Online)
-            $State.ask_fail_since = $w.since; if ($w.held) { $held = $true }
-          } else { $State.ask_fail_since = $null }
+          if ((-not $answered) -or (($r.data.hold -is [bool]) -and $r.data.hold)) { $held = $true }
           if ($held) { $State.hold_until = $now + 30; $State.release_pending = $true }
         }
       }
       if ($held) {
         $res.StatusCode = 202; $out.state = "locked"; $out.pending = "brightspace"; $out.ok = $false
       } else {
-        $State.state="unlocked"; $State.quiz_id=$null; $State.locked_since=0; $State.applied=$false; $State.release_pending=$false; $State.hold_until=$null; $State.ask_fail_since=$null
+        $State.state="unlocked"; $State.quiz_id=$null; $State.locked_since=0; $State.applied=$false; $State.release_pending=$false; $State.hold_until=$null
         $ok = (Engine "unlock") -cmatch "LOCKqz: UNLOCKED"   # if not, the watcher finishes it within 5 s
         Clear-Lock
         $det.engine_ok = $ok

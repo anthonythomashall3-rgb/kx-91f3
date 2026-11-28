@@ -347,12 +347,13 @@ function Get-PolicyPlan([bool]$KeepProxy = $false) {
     # extension): replaced for the quiz, put back exactly at unlock.
     RL "$root\ExtensionInstallAllowlist" (@($SafeExtensions) + @(Get-AssistExtensions))
     if ($Chromium[$root] -eq "edge") {
-      # Edge's own AI switches (same list as browser-policy.py EDGE_AI_OFF).
+      # Edge's own AI switches and the password eye button (same list as browser-policy.py EDGE_AI_OFF).
       foreach ($n in @("HubsSidebarEnabled","StandaloneHubsSidebarEnabled","CopilotCDPPageContext","CopilotPageContext",
           "EdgeEntraCopilotPageContext","ComposeInlineEnabled","Microsoft365CopilotChatIconEnabled",
           "CopilotCoworkToolActionsEnabled","AllowBrowsingWithCopilot","CopilotNewTabPageEnabled",
           "NewTabPageBingChatEnabled","CopilotAddressBarSuggestionsEnabled","M365LinksAutoOpenCopilotEnabled",
-          "ShareBrowsingHistoryWithCopilotSearchAllowed","EdgeHistoryAISearchEnabled","AIGenThemesEnabled","RemixAvailability")) {
+          "ShareBrowsingHistoryWithCopilotSearchAllowed","EdgeHistoryAISearchEnabled","AIGenThemesEnabled","RemixAvailability",
+          "PasswordRevealEnabled")) {
         V $root $n 0
       }
       L "$root\CopilotBrowserUseBlockList" @("*")

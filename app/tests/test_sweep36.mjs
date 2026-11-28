@@ -144,7 +144,7 @@ console.log("C every kind of computer is installed and tested by the Release");
 {
   const wf = read(".github/workflows/release.yml");
   check("Intel Mac: the package is installed and tested on macos-15-intel", /mac_intel:[\s\S]*?runs-on: macos-15-intel[\s\S]*?test_mac_install\.sh[\s\S]*?test_mac_hidden\.sh/.test(wf));
-  check("the Mac build falls back to an Intel Mac on a re-run (no Apple silicon machine free)", /runs-on: \$\{\{ github\.run_attempt == 1 && 'macos-latest' \|\| 'macos-15-intel' \}\}/.test(wf));
+  check("the Mac build falls back to an Intel Mac on a re-run (no Apple silicon machine free)", /runs-on: \$\{\{ github\.run_attempt == 2 && 'macos-15-intel' \|\| 'macos-latest' \}\}/.test(wf));
   check("no runner label GitHub does not have (macos-26-intel)", !/macos-26-intel/.test(wf));
   check("Windows: x64, Windows 11 on Arm and the Windows 10 generation", /runner: windows-latest/.test(wf) && /runner: windows-11-arm/.test(wf) && /runner: windows-2022/.test(wf));
   const st = wf.slice(wf.indexOf("  windows-store:"), wf.indexOf("\n  deploy:"));

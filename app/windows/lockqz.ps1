@@ -268,8 +268,32 @@ function Write-Hosts([string]$text, [bool]$append) {
   finally { if ($ro) { try { (Get-Item -LiteralPath $Hosts -Force).IsReadOnly = $true } catch { } } }
 }
 
+# Browsers no LOCKqz policy reaches: Opera (no policy layer: Aria AI, built-in VPN), the DuckDuckGo app, and every other
+# browser registered on this PC (this PC's and each signed-in account's Start menu Internet programs) that is not one
+# LOCKqz writes policies for. The student's agent closes them too; the engine closes them itself in every lock pass,
+# so a stopped agent opens nothing.
+$NoPolicyBrowsers = @("opera","opera_gx","opera_crashreporter","DuckDuckGo")
+$PolicedBrowsers = @("chrome","msedge","brave","vivaldi","firefox","librewolf","waterfox","floorp","zen","mullvadbrowser","iexplore")
+function Get-UnpolicedPaths {
+  $roots = @("HKLM:\SOFTWARE\Clients\StartMenuInternet", "HKLM:\SOFTWARE\WOW6432Node\Clients\StartMenuInternet")
+  foreach ($u in @(Get-ChildItem -LiteralPath "Registry::HKEY_USERS" -ErrorAction SilentlyContinue)) {
+    if ($u.PSChildName -match '^S-1-5-21-[0-9-]+$') { $roots += ("Registry::HKEY_USERS\" + $u.PSChildName + "\SOFTWARE\Clients\StartMenuInternet") }
+  }
+  $out = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  foreach ($root in $roots) {
+    foreach ($k in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+      try {
+        $cmd = [string](Get-ItemProperty -LiteralPath (Join-Path $k.PSPath "shell\open\command") -ErrorAction Stop).'(default)'
+        $exe = if ($cmd -match '^\s*"([^"]+?\.exe)"') { $Matches[1] } elseif ($cmd -match '^\s*([^\s"]+?\.exe)') { $Matches[1] } else { "" }
+        if ($exe -and ($PolicedBrowsers -notcontains ([IO.Path]::GetFileNameWithoutExtension($exe)).ToLowerInvariant())) { [void]$out.Add($exe) }
+      } catch { }
+    }
+  }
+  return ,$out
+}
 function Kill-AiAndTools {
   $all = if ($TestMode) { $AiApps + $OverlayApps + $ModelProcs } else { $AiApps + $VmApps + $RemoteApps + $OverlayApps + $ModelProcs + $VpnApps }
+  $all += $NoPolicyBrowsers; $unpol = Get-UnpolicedPaths
   # One look at the running programs for the whole list (the lock pass repeats every few seconds during a quiz).
   $want = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
   $wild = @()
@@ -283,6 +307,7 @@ function Kill-AiAndTools {
     $n = [string]$p.ProcessName; $hit = $want.Contains($n)
     if (-not $hit) { foreach ($w in $wild) { if ($n -like $w) { $hit = $true; break } } }
     if ((-not $hit) -and $typed.Contains($n)) { try { $hit = [bool]($p.Path -and ($p.Path -notlike "$env:WINDIR\*")) } catch { } }
+    if ((-not $hit) -and $unpol.Count -and ($PolicedBrowsers -notcontains $n.ToLowerInvariant())) { try { $hit = [bool]($p.Path -and $unpol.Contains([string]$p.Path)) } catch { } }
     if ($hit) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; continue }
     # A local model under any program name: a big program (over 1 GB in memory, not a browser or Office) whose
     # command line names a model file (llama.cpp -m x.gguf, MLX / transformers weights) or whose program file is

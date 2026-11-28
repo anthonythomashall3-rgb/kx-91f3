@@ -6,8 +6,8 @@
      back to the exam; a tab keeps its key while windows are reordered; the hold note says what to do.
   F  the exam's own Firefox, already running when the lock began, is restarted once (it reads the quiz policies
      only when it starts); its page being gone meanwhile ends nothing.
-  K  the helper passes the agent's view on (booleans only); an unlock that cannot reach LOCKqz while this
-     computer is offline is held and not counted toward the 10 minutes after which it stands.
+  K  the helper passes the agent's view on (booleans only); an unlock that cannot reach LOCKqz is held however
+     long, online or not (28 Nov: no 10-minute rule; only LOCKqz's answer or the lock's own cap ends it).
 """
 import importlib.util, json, os, sys, tempfile, threading, time, http.client
 from http.server import ThreadingHTTPServer
@@ -192,7 +192,6 @@ def fake_report(event, extra=None):
     SRV["seen"].append((event, extra)); return SRV["answer"]
 D.report = fake_report; D.report_lock_async = lambda *a, **k: None; D.report_async = lambda *a, **k: None; D.report_install = lambda: None
 D.ensure_lock_reported = lambda q: None
-NET = {"up": True}; D.online = lambda: NET["up"]
 srv = ThreadingHTTPServer(("127.0.0.1", 0), D.H); port = srv.server_address[1]; D.PORT = port
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 TOK = D.uid_token(UID)
@@ -214,19 +213,15 @@ req("/lock", {"quiz_id": "500-1"})
 req("/unlock", {"quiz_id": "500-1", "reason": "quiz_left"})
 check("an agent that sends nothing: no seen (the server keeps the older rule for it)", "seen" not in last_ask(), str(last_ask()))
 
-req("/lock", {"quiz_id": "500-2"}); SRV["answer"] = (0, None); NET["up"] = False
+req("/lock", {"quiz_id": "500-2"}); SRV["answer"] = (0, None)
 s, j = req("/unlock", {"quiz_id": "500-2", "reason": "quiz_left"})
-check("LOCKqz unreachable and this computer offline: held (202), the 10 minutes not started",
-      s == 202 and D.STATE["state"] == "locked" and "ask_fail_since" not in D.STATE, "%s %s" % (s, {k: D.STATE.get(k) for k in ("state", "ask_fail_since")}))
-D.STATE["ask_fail_since"] = time.time() - 3600; D.STATE.pop("hold_until", None)
-s, j = req("/unlock", {"quiz_id": "500-2", "reason": "quiz_left"})
-check("... even an hour of trying while offline never lets it stand", s == 202 and D.STATE["state"] == "locked" and "ask_fail_since" not in D.STATE, str(s))
-NET["up"] = True; D.STATE.pop("hold_until", None)
-s, j = req("/unlock", {"quiz_id": "500-2", "reason": "quiz_left"})
-check("online, LOCKqz still not answering: held, the 10 minutes start now", s == 202 and D.STATE.get("ask_fail_since"), str(s))
-D.STATE["ask_fail_since"] = time.time() - 601; D.STATE.pop("hold_until", None)
-s, j = req("/unlock", {"quiz_id": "500-2", "reason": "quiz_left"})
-check("... 10 minutes online with no answer from LOCKqz: it stands (unchanged)", s == 200 and D.STATE["state"] == "unlocked", str((s, j)))
+check("LOCKqz unreachable: held (202)", s == 202 and D.STATE["state"] == "locked", "%s %s" % (s, D.STATE.get("state")))
+for mins in (11, 60, 300):
+    # The old rule let an unlock stand after 10 minutes online with no answer (a network that blocks only LOCKqz).
+    D.STATE.pop("hold_until", None); D.STATE["ask_fail_since"] = time.time() - mins * 60
+    s, j = req("/unlock", {"quiz_id": "500-2", "reason": "quiz_left"})
+    check("... still held after %d minutes online with no answer from LOCKqz (only its answer or the lock's cap ends it)" % mins,
+          s == 202 and D.STATE["state"] == "locked", str(s))
 SRV["answer"] = (200, {"ok": True})
 check("seen_of: a non-dict is nothing", D.seen_of("x") is None and D.seen_of(None) is None)
 

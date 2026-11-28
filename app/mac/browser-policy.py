@@ -232,7 +232,8 @@ CHROMIUM_AI_OFF = {
 # Edge's own AI switches (Microsoft Edge policy list): the sidebar, Copilot reading the page, Copilot
 # taking actions in the browser (Cowork 152+, browsing with Copilot 148+, browser use 158+), the Copilot
 # new tab page, Bing chat on the new tab page and Copilot answers in the address bar, Web Remix (AI page
-# rewrites, 156+), AI history search, DALL-E themes, Copilot opening by itself from Outlook links.
+# rewrites, 156+), AI history search, DALL-E themes, Copilot opening by itself from Outlook links; and the eye
+# button of password boxes (the quiz password LOCKqz enters is never shown).
 EDGE_AI_OFF = {
     "HubsSidebarEnabled": False, "StandaloneHubsSidebarEnabled": False,
     "CopilotCDPPageContext": False, "CopilotPageContext": False, "EdgeEntraCopilotPageContext": False,
@@ -242,7 +243,7 @@ EDGE_AI_OFF = {
     "NewTabPageBingChatEnabled": False, "CopilotAddressBarSuggestionsEnabled": False,
     "M365LinksAutoOpenCopilotEnabled": False, "ShareBrowsingHistoryWithCopilotSearchAllowed": False,
     "EdgeHistoryAISearchEnabled": False, "AIGenThemesEnabled": False, "RemixAvailability": 0,
-    "GenAILocalFoundationalModelSettings": 1,
+    "GenAILocalFoundationalModelSettings": 1, "PasswordRevealEnabled": False,
 }
 
 # LOCKqz's own extension (Chrome Web Store; Edge takes Chrome Web Store extensions by this update address too).
