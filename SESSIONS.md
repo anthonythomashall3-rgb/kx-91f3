@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-11-28 17:15 ET — 01UUDg7bdP: exams with the professor's own Brightspace password protected like any other. Holds: app/cloudflare/functions/api/[[route]].js, app/cloudflare/public/dashboard.html, app/tests/{run_all.sh,test_sweep41.mjs,test_prof_extension.mjs,test_round2_api.mjs,test_round2_frontend.mjs}.
 
 ## Recently finished
 - 2026-11-28 11:35 ET — 01UUDg7bdP: bug sweep 41 finished: apps 0.6.53 + server live (e4c114f, Release 46163188570 green on every job; 0.6.52's Release 46159312801 never deployed: its Windows on Arm timed unlock met a busy hosts file twice, fixed in 0.6.53). Browsers without LOCKqz policies are closed by the Mac helper and the Windows / Linux engines in every lock pass; the Mac helper keeps the student's agent running (stopped, unloaded or missing: brought back, Safari closed, one tamper report per quiz); an unlock LOCKqz has not confirmed stays held until it answers or the lock's cap; Edge's password eye off; the agent names the quiz's browser; Windows reads its browser list every 10 minutes and retries a busy hosts file for 5 s; Server watch commits keepalive.md after 45 quiet days; a never-started Intel Mac test no longer holds a release. test_sweep41.py (40), test_windows_sweep41.ps1. Record: Project doc claude/LOCKqz-bug-sweep-41.md. No files held.
