@@ -106,6 +106,9 @@ check("Windows: Opera and the DuckDuckGo app are on the engine's list, in quizze
 check("Windows: every registered browser outside the policed ones (this PC's and each signed-in account's), by its program file",
       "Registry::HKEY_USERS" in eng and "StartMenuInternet" in eng and "$unpol.Contains([string]$p.Path)" in eng
       and '$PolicedBrowsers = @("chrome","msedge","brave","vivaldi","firefox","librewolf","waterfox","floorp","zen","mullvadbrowser","iexplore")' in eng)
+check("Windows: the registered browsers are read at most every 10 minutes (kept in LOCKqz's admin-only folder)",
+      '$cache = Join-Path $StateDir "browsers.json"' in eng and "($age -ge 0) -and ($age -lt 10)" in eng and "[IO.File]::WriteAllText($cache, (ConvertTo-Json -InputObject @($out) -Compress))" in eng)
+check("Windows: a hosts file held by another program (a virus scan of the change) is written again for about 5 s", "if ($try -ge 25) {" in eng and "Start-Sleep -Milliseconds 200" in eng)
 wag = open(os.path.join(WIN, "lockqz-agent.ps1"), encoding="utf-8").read()
 check("Windows: the engine's policed list = the agent's", set(re.search(r'\$PolicedBrowsers = @\(([^)]*)\)', eng).group(1).replace('"', "").split(",")) - {"iexplore"}
       == set(re.findall(r'"([a-z]+)"', re.search(r'\$Policed = @\(([^)]*)\) \+ \$FirefoxFamily', wag).group(1))) | set(re.findall(r'"([a-z]+)"', re.search(r'\$FirefoxFamily = @\(([^)]*)\)', wag).group(1))))

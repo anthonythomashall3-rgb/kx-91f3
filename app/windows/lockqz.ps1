@@ -257,12 +257,12 @@ function Write-Hosts([string]$text, [bool]$append) {
     $ro = $fi.IsReadOnly
     if ($ro) { $fi.IsReadOnly = $false }
     # Another program can hold the hosts file open for a moment (the DNS service re-reading it, a virus scanner
-    # looking at the change just made): the write is tried again for about a second before it counts as failed.
+    # looking at the change just made): the write is tried again for about 5 seconds before it counts as failed.
     for ($try = 1; ; $try++) {
       try {
         if ($append) { [IO.File]::AppendAllText($Hosts, $text, $Latin1) } else { [IO.File]::WriteAllText($Hosts, $text, $Latin1) }
         return $true
-      } catch [IO.IOException] { if ($try -ge 6) { $script:HostsWhy = "$($_.Exception.GetType().Name): $($_.Exception.Message)"; return $false }; Start-Sleep -Milliseconds 200 }
+      } catch [IO.IOException] { if ($try -ge 25) { $script:HostsWhy = "$($_.Exception.GetType().Name): $($_.Exception.Message)"; return $false }; Start-Sleep -Milliseconds 200 }
     }
   } catch { $script:HostsWhy = "$($_.Exception.GetType().Name): $($_.Exception.Message)"; return $false }
   finally { if ($ro) { try { (Get-Item -LiteralPath $Hosts -Force).IsReadOnly = $true } catch { } } }
@@ -275,6 +275,18 @@ function Write-Hosts([string]$text, [bool]$append) {
 $NoPolicyBrowsers = @("opera","opera_gx","opera_crashreporter","DuckDuckGo")
 $PolicedBrowsers = @("chrome","msedge","brave","vivaldi","firefox","librewolf","waterfox","floorp","zen","mullvadbrowser","iexplore")
 function Get-UnpolicedPaths {
+  # Read from the registry at most every 10 minutes (kept in LOCKqz's admin-only folder): the lock pass repeats every
+  # few seconds and the registry walk costs seconds on a slow PC.
+  $cache = Join-Path $StateDir "browsers.json"
+  try {
+    $age = ((Get-Date) - (Get-Item -LiteralPath $cache -ErrorAction Stop).LastWriteTime).TotalMinutes
+    if (($age -ge 0) -and ($age -lt 10)) {
+      $set = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+      $j = (Get-Content -LiteralPath $cache -Raw -ErrorAction Stop) | ConvertFrom-Json   # PowerShell 5.1: one array object
+      foreach ($x in $j) { if ($x) { [void]$set.Add([string]$x) } }
+      return ,$set
+    }
+  } catch { }
   $roots = @("HKLM:\SOFTWARE\Clients\StartMenuInternet", "HKLM:\SOFTWARE\WOW6432Node\Clients\StartMenuInternet")
   foreach ($u in @(Get-ChildItem -LiteralPath "Registry::HKEY_USERS" -ErrorAction SilentlyContinue)) {
     if ($u.PSChildName -match '^S-1-5-21-[0-9-]+$') { $roots += ("Registry::HKEY_USERS\" + $u.PSChildName + "\SOFTWARE\Clients\StartMenuInternet") }
@@ -289,6 +301,7 @@ function Get-UnpolicedPaths {
       } catch { }
     }
   }
+  try { [IO.File]::WriteAllText($cache, (ConvertTo-Json -InputObject @($out) -Compress)) } catch { }
   return ,$out
 }
 function Kill-AiAndTools {

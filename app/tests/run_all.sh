@@ -131,6 +131,7 @@ if command -v pwsh >/dev/null 2>&1; then
   run "Windows agent/engine logic (titles, unlock retry, policy restore)" pwsh -NoProfile -File test_windows_logic.ps1
   run "Windows exam rules: this exam's lists the same as the Mac's, programs closed and kept, browser lists, helper" pwsh -NoProfile -File test_windows_rules.ps1
   run "Sweep 28 (Windows): what the agent saw of the attempt, the exam's Firefox restarted, offline never counts, more closed" pwsh -NoProfile -File test_windows_sweep28.ps1
+  run "Sweep 41 (Windows): the engine's list of browsers without policies, read again every 10 minutes" pwsh -NoProfile -File test_windows_sweep41.ps1
 fi
 if command -v pwsh >/dev/null 2>&1; then
   run "18/18 Windows email setup (real Setup-Identity, scripted dialogs)" pwsh -NoProfile -File test_windows_email_setup.ps1
