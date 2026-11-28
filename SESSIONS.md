@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-11-28 09:35 ET — 01UUDg7bdP: bug sweep 41 (whole app, long-term risks). Holds files only as they are changed; will list them here.
 
 ## Recently finished
 - 2026-11-27 18:20 PT — 01UUDg7bdP: bug sweep 40 finished: apps 0.6.51 + server live (94221e4, Release 46093089919 green on every job; 3460d0b, Release 46096139370 green). Exam rules: Dropbox, Box, E-textbooks and MATLAB are "AI inside" rows (blocked unless allowed; their AI works too when allowed); PDF Expert closed during a quiz; a Jupyter or RStudio page on localhost / 127.0.0.1 opens in Notes only; allowed rows keep their sign-in and download pages; the exam's own Brightspace host is never blocked; "Also block" refuses the school's Brightspace hosts; the heartbeat answer carries the exam's rules and the helpers apply a change at once (Mac, Linux, Windows); turning a class off also releases LOCKqz's password from its exams that are over (pending_clear). Served list: Dropbox Dash (dash.ai whole domain everywhere), Foxit AI, Anaconda Assistant, MATLAB AI Chat Playground, watsonx.ai. Store submission runs msstore with plain output. test_sweep40.mjs (35), test_sweep40.py (23). Record: Project doc claude/LOCKqz-bug-sweep-40.md. No files held.
