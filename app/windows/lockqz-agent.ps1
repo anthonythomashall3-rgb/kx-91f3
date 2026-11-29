@@ -4,7 +4,7 @@
 # Brave/Firefox window through Windows UI Automation (no browser permission needed) and:
 #   * on a Brightspace quiz attempt page -> tells the helper to LOCK, then asks the helper
 #     for the quiz password (the helper checks its block and signs the request with its
-#     SYSTEM-only device key) and enters it in the quiz page itself (shown and copied only if no password box is found)
+#     SYSTEM-only device key) and enters it in the quiz page itself (never shown or copied)
 #   * while locked                       -> pings the backend (teacher's live monitor)
 #   * when the quiz tab is gone (submitted / left) -> tells the helper to UNLOCK
 # First run asks the student's school email ONCE (confirmed by an emailed code) so the
@@ -352,7 +352,7 @@ function Show-Pay($r) {
       $t = "Pay for LOCKqz this semester to get the quiz password: " + $line.Trim().TrimEnd(".") + "."
       if ($r.pay.code -and ($r.pay.zelle -or $r.pay.venmo)) { $t += "`n`nMemo for Zelle or Venmo:  " + $r.pay.code }
     } else { $t = "Pay `$" + [string]$r.pay.amount + " for LOCKqz this semester to get the quiz password.`n`nMemo:  " + $r.pay.code }
-    Show-Message ($t + "`n`nThe payment page is open. LOCKqz shows the password here as soon as your payment arrives.")
+    Show-Message ($t + "`n`nThe payment page is open. LOCKqz enters the quiz password for you as soon as your payment arrives.")
   }
   return $true
 }
@@ -933,7 +933,7 @@ function Handle-Pw($pr, [bool]$first, [string]$note) {
     if ($script:StartTold -ne $script:Quiz) {
       $script:StartTold = $script:Quiz
       $at = if ($opens) { $opens.ToLocalTime().ToString("h:mm tt") } else { "its start time" }   # timers run on UTC; shown in the student's own zone
-      Show-Message ("AI is locked for this quiz.`n`nThe quiz opens at $at. LOCKqz shows the password here then." + $note)
+      Show-Message ("AI is locked for this quiz.`n`nThe quiz opens at $at. LOCKqz enters its password for you then." + $note)
     }
     return "wait"
   }
@@ -957,7 +957,7 @@ function Handle-Pw($pr, [bool]$first, [string]$note) {
   if (($why -eq "gate_off") -and ($script:GateTold -ne $script:Quiz)) {
     # The professor's gate is not running yet: the password is held; it arrives by itself.
     $script:GateTold = $script:Quiz
-    Show-Message ("AI is locked for this quiz.`n`nThe quiz opens once your professor's LOCKqz is running. The password appears here by itself." + $note)
+    Show-Message ("AI is locked for this quiz.`n`nThe quiz opens once your professor's LOCKqz is running. LOCKqz enters its password for you then." + $note)
   }
   if ((($why -eq "in_use") -or ($why -eq "too_many_devices")) -and ($script:ShareTold -ne $script:Quiz)) {
     # One payment = one student: the paid email is in use on another computer.
@@ -1076,7 +1076,7 @@ while ($true) {
             if (-not $res) { Start-Sleep -Seconds 2 }
           }
           if ($res -eq "other") { Clear-Quiz }
-          elseif (-not $res) { Show-Message ("AI is locked for this quiz.`n`nIf it needs a password, LOCKqz will show it here as soon as the quiz opens." + $note) }
+          elseif (-not $res) { Show-Message ("AI is locked for this quiz.`n`nIf it needs a password, LOCKqz enters it for you as soon as the quiz opens." + $note) }
         } else { Show-Message "LOCKqz could not lock AI for this quiz. Is the LOCKqz app installed and running?"; Start-Sleep -Seconds 30 }
       } elseif ((-not $Pending) -and (([DateTime]::UtcNow - $LastCheck).TotalSeconds -gt 10)) {
         # Helper locked while this agent is not (it resumed a lock after a restart or reboot, or an

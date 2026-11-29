@@ -36,7 +36,7 @@ KEEPFILE = os.environ.get("LOCKQZ_KEEP_FILE") or os.path.join(os.path.dirname(BL
 CONF_PATHS = ([os.environ["LOCKQZ_CONFIG"]] if os.environ.get("LOCKQZ_CONFIG") else []) + \
              ["/Library/Application Support/LOCKqz/config.json",
               os.path.join(HERE, "config.json")]
-VERSION = "0.6.53"
+VERSION = "0.6.54"
 # Cloudflare blocks the default "Python-urllib" user agent (403) — always send our own.
 UA = {"User-Agent": "LOCKqz/%s (macOS)" % VERSION}
 
@@ -1010,6 +1010,10 @@ POLICED_IDS = frozenset({"com.apple.Safari", "com.apple.SafariTechnologyPreview"
 SAFARI_APPS = ("Safari", "Safari Technology Preview")
 APP_MAIN = re.compile(r"^(/.*/([^/]+)\.app)/Contents/MacOS/[^/]+$")
 AGENT_JOB, AGENT_PLIST, AGENT_PY = "com.lockqz.agent", "/Library/LaunchAgents/com.lockqz.agent.plist", os.path.join(HERE, "lockqz-agent.py")
+# The agent's own program file as a whole argument of the command line (python <AGENT_PY>): a copy of the agent run
+# from another folder whose path merely ends the same way is not LOCKqz's agent.
+AGENT_ARG = re.compile(r"(?:^|\s)" + re.escape(AGENT_PY) + r"(?:\s|$)")
+def is_agent(cmd): return bool(AGENT_ARG.search(cmd or ""))
 GUARD = {"quiz": None, "bad_since": None, "told": False}
 _BUNDLES = {}
 
@@ -1054,7 +1058,7 @@ def close_unpoliced(keep=None, rows=None, kill=os.kill):
 def agent_health(uid, rows=None, job=None):
     """'ok' | 'stopped' (an agent process frozen with kill -STOP) | 'gone' (launchd has no LOCKqz agent job for the
     account: unloaded) | 'missing' (no agent process running) for <uid>'s LOCKqz agent; job = launchctl's exit code."""
-    mine = [(pid, st) for pid, u, st, cmd in (ps_rows("command") if rows is None else rows) if u == uid and AGENT_PY in cmd]
+    mine = [(pid, st) for pid, u, st, cmd in (ps_rows("command") if rows is None else rows) if u == uid and is_agent(cmd)]
     if any("T" in st for _, st in mine): return "stopped"
     if job is None:
         try: job = subprocess.run(["launchctl", "print", "gui/%d/%s" % (uid, AGENT_JOB)], capture_output=True, text=True, timeout=5).returncode
@@ -1073,7 +1077,7 @@ def guard_agent(qid, uid, keep, now, health=None, rows=None, kill=os.kill, run=s
     if h == "missing" and now - GUARD["bad_since"] < 30: return h, [], False
     if h == "stopped":
         for pid, u, st, cmd in (ps_rows("command") if rows is None else rows):
-            if u == uid and AGENT_PY in cmd and "T" in st:
+            if u == uid and is_agent(cmd) and "T" in st:
                 try: kill(pid, signal.SIGCONT)
                 except Exception: pass
     try:

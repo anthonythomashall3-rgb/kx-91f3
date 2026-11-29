@@ -832,7 +832,7 @@ def pay_text(pay):
         if code and (pay.get("zelle") or pay.get("venmo")): t += "\n\nMemo for Zelle or Venmo:  %s" % code
     else:
         t = "Pay $%s for LOCKqz this semester to get the quiz password.\n\nMemo:  %s" % (pay.get("amount") or "", code)
-    return t + "\n\nThe payment page is open. LOCKqz shows the password here as soon as your payment arrives."
+    return t + "\n\nThe payment page is open. LOCKqz enters the quiz password for you as soon as your payment arrives."
 
 def clipboard(text):
     try: subprocess.run(["pbcopy"], input=text.encode(), timeout=5)

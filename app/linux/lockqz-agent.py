@@ -13,7 +13,7 @@ only swaps the macOS pieces for Linux ones:
     flatpak browsers (no managed-policy file reaches them), except the one holding the quiz
   * no tab rewriting (Linux browsers expose no tab API): the Chromium / Firefox policies pin search to
     Google Web and block AI sites inside the browser; the hosts file + warm-connection cut do the rest.
-    For the same reason the quiz password is shown and copied at once (never handed to the tab).
+    The quiz password is entered by LOCKqz's extension in Chrome, Brave or Edge (HAND_BY_OPEN below), never shown or copied.
 """
 import glob, importlib.util, json, os, re, shutil, struct, subprocess, threading, time
 

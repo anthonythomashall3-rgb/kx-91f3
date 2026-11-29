@@ -84,6 +84,9 @@ run "Sweep 41 (server, dashboard): an exam with the professor's own Brightspace 
 run "Professor how-to: once, each exam, exam day - on the dashboard and on Brightspace's quiz pages, true for the live settings and checked against what LOCKqz does" node --no-warnings test_prof_howto.mjs
 run "Sign-in note: while LOCKqz syncs with Brightspace (dashboard, extension popup, first-visit card), the professor is told to be signed in to Brightspace; the store packages carry it" node --no-warnings test_signin_note.mjs
 run "Sweep 41: browsers without LOCKqz policies closed by the helper and engines themselves; a stopped or unloaded agent brought back and reported; unanswered unlocks stay held; scheduled checks kept on; no release held by a retired Intel Mac image" python3 test_sweep41.py
+run "Sweep 42 (server, dashboard, Sync): exams another exam tool runs (LockDown Browser, Proctorio, Honorlock ...) are never taken; a class turned off stays open to LOCKqz until the Sync takes its password out; the own-password note reads /bs" node --no-warnings test_sweep42.mjs
+run "Sweep 42 (apps): the Mac agent is LOCKqz's own program file (a copy elsewhere is missing); no message says LOCKqz shows the quiz password" python3 test_sweep42.py
+run "Every screen in real Chromium (dashboard for a professor, an unpaid professor and the admin; the student pages on Mac, Windows, Linux, a phone): no script error, no undefined / NaN / null on screen" node --no-warnings test_ui_crawl.mjs
 run "26 Oct fixes: one Stripe checkout per code, overpayments carried, unexpected local unlocks red, course password retired" node --no-warnings test_oct26_fixes.mjs
 run "Helper hardening: fast user switching, per-user tokens, Windows monotonic cap, local-model apps" bash test_helper_hardening.sh
 run "Scale guard: no API query reads a whole big table (every statement planned against the real schema)" node --no-warnings test_scale_indexes.mjs
