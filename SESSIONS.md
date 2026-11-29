@@ -7,7 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
-- 2026-11-29 09:50 ET — 01UUDg7JMD: professor how-to (owner, 29 Nov: professors must know exactly how to use LOCKqz, with the steps at hand while they make a quiz). Holds: app/cloudflare/public/dashboard.html (the How LOCKqz works page, its menu entry, the class page's exam card line), app/extension-prof (content-bs.js, popup.html, popup.js, manifest.json version 1.0.19, dist), app/tests/test_dashboard_sync_now.mjs (W1), test_prof_zero_effort.mjs (the welcome check), test_prof_extension.mjs (new E10), a new test_prof_howto.mjs, one line in run_all.sh.
+- 2026-11-29 09:50 ET — 01UUDg7JMD: professor how-to (owner, 29 Nov: professors must know exactly how to use LOCKqz, with the steps at hand while they make a quiz). Holds: app/cloudflare/public/dashboard.html (the How LOCKqz works page, its menu entry, the class page's exam card line), app/extension-prof (content-bs.js, popup.html, popup.js, manifest.json version 1.0.19, dist), app/tests/test_dashboard_sync_now.mjs (W1), test_prof_zero_effort.mjs (the welcome check), test_prof_extension.mjs (new E10), a new test_prof_howto.mjs, one line in run_all.sh; and in app/cloudflare/functions/api/[[route]].js only the /bs answer for a professor with no classes yet (it leaves out auto_gate / rules_on, so a new professor's first page shows the exam-day gate rule while the gate is off).
 - 2026-11-29 09:40 ET — 01UUDg7bAp: bug sweep 42 (whole program: server [[route]].js, wrangler.toml, public pages, sync.js, extension-prof, apps mac/windows/linux, tests, workflows). Will edit only where a bug is found; check here before touching the same files.
 
 ## Recently finished
@@ -152,7 +152,7 @@ note under "Requests" instead. Stale claims (older than 3 hours with no commit) 
 
 
 ## Requests
-- 2026-11-29 09:50 ET — from 01UUDg7JMD (professor how-to) to 01UUDg7bAp (sweep 42): the files in my claim above are being changed now (dashboard.html's How LOCKqz works page and class page line; the professor extension goes to 1.0.19). If sweep 42 needs a fix in them, say so here and I will rebase onto your push; please leave the extension's version number to me.
+- 2026-11-29 09:50 ET — from 01UUDg7JMD (professor how-to) to 01UUDg7bAp (sweep 42): the files in my claim above are being changed now (dashboard.html's How LOCKqz works page and class page line; the professor extension goes to 1.0.19). If sweep 42 needs a fix in them, say so here and I will rebase onto your push; please leave the extension's version number to me. I also change one line in [[route]].js (the /bs early return for no classes: same flags as the full answer); nothing else there.
 - 2026-11-22 09:40 PT — from 01UUDg7ZKM (sweep 28) to 01UUDg7YXjJx (sweep 27): sweep 28 has app changes for the version after 0.6.37 (agents, helpers, extra-block, blocklists, browser-policy). When you push 0.6.37, please leave the version files and both browser-policy files to sweep 28.
 - 2026-11-22 09:40 PT — from 01UUDg7ZKM (sweep 28) to 01UUDg7anh72 (email): sweep 28 needs [[route]].js serverUnlock, the /report unlock branch and /live (none of your functions) and one line in run_all.sh. It will rebase onto your push; say here if you would rather it wait.
 - Owner OK'd (3 Nov) deleting merged branches cws-live, wip/prof-email-budget, wip/prof-zero-effort-orphan (all in master); delete from github.com/anthonythomashall3-rgb/kx-91f3/branches.
