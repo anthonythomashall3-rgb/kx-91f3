@@ -316,6 +316,16 @@
     };
     var courses = [], OWNPW = {};
     var LQFMT = /^LQ-([0-9A-F]{10}|[A-HJ-NP-Z2-9]{8})$/;   // passwords LOCKqz makes (fixed / gate code): never the professor's own
+    // An exam another exam tool runs (the server's examTool, same list): its name says so, or Honorlock / Proctorio
+    // wrote themselves into its description. LOCKqz stays off for it (its browser, extension or password runs the exam).
+    var TOOLS = [[/lock\s*down\s*browser|respondus/i, "Respondus LockDown Browser"], [/proctorio|\(remotely proctored\)|\(secure browser\)/i, "Proctorio"],
+      [/honorlock/i, "Honorlock"], [/\bproctor\s?u\b/i, "ProctorU"], [/examity/i, "Examity"], [/proctortrack/i, "Proctortrack"], [/meazure/i, "Meazure Learning"],
+      [/proctor\s?360/i, "Proctor360"], [/safe exam browser/i, "Safe Exam Browser"], [/examplify|examsoft/i, "ExamSoft"]];
+    var rtx = function (o) { var t = o && o.Text; return t ? String(t.Text || "") + " " + String(t.Html || "") : ""; };
+    var toolOfName = function (n) { for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i][0].test(String(n || ""))) return TOOLS[i][1]; return undefined; };
+    var toolOfQuiz = function (x) { var t = toolOfName(x.Name); if (t) return t;
+      var d = rtx(x.Description) + " " + rtx(x.Instructions) + " " + rtx(x.Header) + " " + rtx(x.Footer);
+      return /honorlock/i.test(d) ? "Honorlock" : /proctorio/i.test(d) ? "Proctorio" : undefined; };
     for (var n = 0; n < staff.length; n++) {
       var ou = staff[n].OrgUnit.Id;
       say("Reading course " + (n + 1) + " of " + staff.length + "<br><b>" + esc(staff[n].OrgUnit.Name) + "</b>");
@@ -331,7 +341,7 @@
         lis_roles: (staff[n].Access.LISRoles || []).map(String),
         classlist: cl ? cl.map(function (s) { return { id: s.Identifier, name: s.DisplayName || ((s.FirstName || "") + " " + (s.LastName || "")).trim(),
           email: s.Email, username: s.Username, org_id: s.OrgDefinedId, role: s.ClasslistRoleDisplayName, role_id: s.RoleId == null ? undefined : s.RoleId }; }) : null,
-        quizzes: qs ? qs.map(function (x) { return Object.assign({ qi: x.QuizId, name: x.Name, active: x.IsActive, start: x.StartDate, end: x.EndDate, due: x.DueDate, has_password: !!x.Password, lq_password: !!x.Password && LQFMT.test(x.Password) }, timing(x)); }) : null
+        quizzes: qs ? qs.map(function (x) { return Object.assign({ qi: x.QuizId, name: x.Name, active: x.IsActive, start: x.StartDate, end: x.EndDate, due: x.DueDate, has_password: !!x.Password, lq_password: !!x.Password && LQFMT.test(x.Password), tool: toolOfQuiz(x) }, timing(x)); }) : null
       });
     }
 
@@ -445,7 +455,7 @@
     // A quiz whose gate is still on stays listed after its end, so a reloaded tab resumes the gate and the
     // gate stops itself (15 min after the end) instead of leaving the quiz hidden.
     var GATED = {}; (state.protect || []).forEach(function (p) { if (Number(p.gated) === 1) GATED[String(p.qi)] = true; });
-    var openQ = function (c) { return (c.quizzes || []).filter(function (q) { return !endedQ(q) || GATED[String(q.qi)]; }); };
+    var openQ = function (c) { return (c.quizzes || []).filter(function (q) { return !q.tool && (!endedQ(q) || GATED[String(q.qi)]); }); };
     var view = courses.filter(function (c) { return !SHOWN || SHOWN[String(c.ou)]; }).sort(byName);
     var notMine = courses.length - view.length;
     var students = 0, nq = 0, unread = 0;
@@ -473,6 +483,9 @@
           '<span style="display:none"><button data-gate="' + c.ou + ":" + q.qi + '"' + (on ? "" : " disabled") + '>Start gate</button> <span data-gst="' + q.qi + '">off</span></span>' +
           "</div>";
       });
+      c.quizzes.filter(function (q) { return q.tool && !endedQ(q); }).sort(byName).forEach(function (q) {
+        html += '<div style="padding:9px 0;border-bottom:1px solid #eee;display:flex;align-items:center;gap:12px"><span style="flex:1;min-width:0;color:#888">' + esc(q.name) + "</span>" +
+          '<span style="color:#888;font-size:12px" title="' + esc(q.tool) + ' runs this exam with its own browser, extension or password, so LOCKqz stays off for it.">Uses ' + esc(String(q.tool).replace(/^Respondus /, "")) + "</span></div>"; });
       if (past.length) html += '<details style="margin-top:6px;color:#888;font-size:13px"><summary>' + past.length + " past</summary>" +
         past.map(function (q) { return '<div style="padding:4px 0">' + esc(q.name) + "</div>"; }).join("") + "</details>";
     });
@@ -781,7 +794,7 @@
     // on). The extension says so on Brightspace's quiz pages and offers one click to protect them.
     var OWN = [], PROT = {}; (state.protect || []).forEach(function (p) { PROT[String(p.ou) + "-" + String(p.qi)] = true; });
     courses.forEach(function (c) { if (CLASSOFF[String(c.ou)]) return; (c.quizzes || []).forEach(function (q) {
-      if (!q || !q.has_password || q.lq_password || PROT[String(c.ou) + "-" + String(q.qi)] || OWN.length >= 200) return;
+      if (!q || !q.has_password || q.lq_password || q.tool || PROT[String(c.ou) + "-" + String(q.qi)] || OWN.length >= 200) return;
       var e = q.end ? Date.parse(q.end) : NaN; if (!isNaN(e) && e < Date.now()) return;
       OWN.push({ ou: String(c.ou), qi: String(q.qi), name: String(q.name || "").slice(0, 120) }); }); });
     if (EXT) tell({ lqz: "schedule", auto_gate: !!state.auto_gate, own: OWN, quizzes: (state.protect || []).map(function (p) {

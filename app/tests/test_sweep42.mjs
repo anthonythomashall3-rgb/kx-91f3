@@ -8,7 +8,8 @@
 //      (pending clear, with the professor's saved setting), it is not protected again, the answer says so
 //   X4 /protect refuses to switch such an exam on (and still switches it off); /sync-state never hands one out
 //   X5 /bs names the tool; the dashboard lists the exam as "Uses LockDown Browser" with no switch, and the class switch
-//      sends nothing for it
+//      sends nothing for it; sync.js (professor extension 1.0.20) finds the tool in the name or (Honorlock, Proctorio)
+//      the description, keeps it out of its switches and of the own-password notice
 //   X6 the own-password exam's hover note reads what /bs really sends (orig_password)
 import { DatabaseSync } from "node:sqlite";
 import { createHmac, createHash, randomBytes } from "node:crypto";
@@ -106,7 +107,7 @@ r = await api("/sync-state", { host: "brightspace.usc.edu" }, SK);
 const qs = (r.data.protect || []).map(x => String(x.qi));
 check("/sync-state hands out the ordinary exam waiting for its password, never the Proctorio one", r.status === 200 && qs.includes("8") && !qs.includes("7"), JSON.stringify(qs));
 
-console.log("X5 /bs and the dashboard");
+console.log("X5 /bs, the dashboard and sync.js");
 let bs = (await api("/bs", undefined, PT)).data;
 const qOf = qi => bs.courses[0].quizzes.find(q => String(q.qi) === qi);
 check("/bs names the tool of each such exam, and no tool for an ordinary one", qOf("2").tool === "Respondus LockDown Browser" && qOf("3").tool === "Proctorio" && qOf("1").tool === null, JSON.stringify([qOf("2").tool, qOf("3").tool, qOf("1").tool]));
@@ -117,6 +118,17 @@ const [toolOf, current] = cur(() => false);
 const listed = current(bs.courses[0]).map(q => String(q.qi));
 check("the dashboard's exams LOCKqz protects leave the tool exams out (so the class switch sends nothing for them)", !listed.includes("2") && !listed.includes("3") && listed.includes("1") && toolOf(qOf("2")) === "Respondus LockDown Browser", JSON.stringify(listed));
 check("the class page lists them as \"Uses <tool>\" with the reason on hover, and no switch", /const toolRow = q => `<li class="ex">/.test(DASH) && /Uses \$\{esc\(toolOf\(q\)\.replace\(\/\^Respondus \/, ""\)\)\}/.test(DASH) && !/toolRow[^\n]*class="sw"/.test(DASH) && /s\.cur\.map\(row\)\.join\(""\) \+ tools\.map\(toolRow\)/.test(DASH));
+const SYNC = readFileSync(join(CF, "public", "sync.js"), "utf8");
+const sfn = new Function(SYNC.slice(SYNC.indexOf("    var TOOLS = "), SYNC.indexOf("    var toolOfQuiz")) + SYNC.slice(SYNC.indexOf("    var toolOfQuiz"), SYNC.indexOf("return /honorlock/i.test(d)")) + 'return /honorlock/i.test(d) ? "Honorlock" : /proctorio/i.test(d) ? "Proctorio" : undefined; }; return toolOfQuiz;')();
+check("sync.js: the tool from the name", sfn({ Name: "Quiz - Requires Respondus LockDown Browser" }) === "Respondus LockDown Browser");
+check("sync.js: Honorlock from the description Honorlock wrote", sfn({ Name: "Unit test", Description: { Text: { Text: "", Html: "<p>This exam is proctored by Honorlock.</p>" } } }) === "Honorlock");
+check("sync.js: Proctorio from its hidden description code", sfn({ Name: "Exam", Instructions: { Text: { Html: '<div class="proctorio-settings"></div>' } } }) === "Proctorio");
+check("sync.js: an ordinary exam has none", sfn({ Name: "Midterm", Description: { Text: { Text: "Open notes. No AI." } } }) === undefined);
+check("sync.js sends it with each exam, keeps such exams out of its switches and the own-password notice, and lists them as Uses <tool>",
+  /lq_password: !!x\.Password && LQFMT\.test\(x\.Password\), tool: toolOfQuiz\(x\)/.test(SYNC) && /return !q\.tool && \(!endedQ\(q\)/.test(SYNC) && /q\.lq_password \|\| q\.tool \|\|/.test(SYNC) && /stays off for it\.">Uses ' \+ esc\(String\(q\.tool\)/.test(SYNC));
+check("the server and sync.js know the same tools", JSON.stringify(ROUTE.match(/\], "([A-Za-z0-9 ]+)"\]/g)) === JSON.stringify((SYNC.slice(SYNC.indexOf("var TOOLS"), SYNC.indexOf("var rtx")).match(/\], "([A-Za-z0-9 ]+)"\]/g))),
+  [ROUTE.match(/\], "([A-Za-z0-9 ]+)"\]/g), SYNC.slice(SYNC.indexOf("var TOOLS"), SYNC.indexOf("var rtx")).match(/\], "([A-Za-z0-9 ]+)"\]/g)].map(x => JSON.stringify(x)).join(" vs "));
+
 console.log("X6 the own-password exam's hover note reads what /bs sends");
 await api("/sync-result", { results: [{ ou: OU, qi: "4", status: "orig", orig_password: "owl42" }] }, SK);
 bs = (await api("/bs", undefined, PT)).data;
