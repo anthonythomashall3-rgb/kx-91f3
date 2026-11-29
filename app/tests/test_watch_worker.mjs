@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url)), W = join(HERE, "..", "watch");
-const { look, run, default: worker } = await import(pathToFileURL(join(W, "worker.js")).href);
+const { look, run, remind, dueRenewals, default: worker } = await import(pathToFileURL(join(W, "worker.js")).href);
 let pass = 0, fail = 0;
 const check = (m, c, i = "") => { if (c) { pass++; console.log("  ok:", m); } else { fail++; console.log("  FAIL:", m + (i ? `  (${i})` : "")); } };
 
@@ -87,6 +87,37 @@ const toml = readFileSync(join(W, "wrangler.toml"), "utf8");
 check("every 5 minutes, one KV key, Email Routing", toml.includes('crons = ["*/5 * * * *"]') && toml.includes('binding = "STATE"') && toml.includes("[[send_email]]") && toml.includes('name = "MAIL"'));
 check("asks the live sites", toml.includes('SITE = "https://lockqz.com"') && toml.includes('PROF_SITE = "https://professor.lockqz.com"'));
 check("no secret in the file", !/TEST_KEY\s*=/.test(toml));
+
+console.log("K6 renewals: told from 45 days before, weekly, daily in the last week and after the date");
+reset();
+const RENEW = JSON.stringify([["2027-05-09", "Check the Store secret."], ["2027-11-01", "Renew lockqz.com."]]), D = 864e5, at = d => Date.parse(d + "T12:00:00Z");
+let rm = await remind(mk({ RENEW }), at("2027-03-01"));
+check("more than 45 days before: nothing", rm.told === null && mails.length === 0);
+rm = await remind(mk({ RENEW }), at("2027-04-01"));
+check("38 days before: one email naming it, how many days and what to do", rm.told === true && mails.length === 1 && /in 38 days \(2027-05-09\): Check the Store secret\./.test(mails[0].raw) && /coming up/.test(mails[0].raw) && !/lockqz\.com\./.test(mails[0].raw.split("\r\n\r\n")[1].split("After renewing")[0]), mails[0] && mails[0].raw.slice(-300));
+rm = await remind(mk({ RENEW }), at("2027-04-01") + 3600e3);
+check("the same day again: nothing", rm.told === null && mails.length === 1);
+rm = await remind(mk({ RENEW }), at("2027-04-07"));
+check("6 days later: nothing yet (weekly)", rm.told === null && mails.length === 1);
+rm = await remind(mk({ RENEW }), at("2027-04-08") - 300000);
+check("a week later (the 5-minute clock may run a little early): told again", rm.told === true && mails.length === 2);
+rm = await remind(mk({ RENEW }), at("2027-05-03"));
+check("in the last week: daily, and the subject says this week", rm.told === true && /due this week/.test(mails[2].raw));
+rm = await remind(mk({ RENEW }), at("2027-05-04"));
+check("... the next day again", rm.told === true && mails.length === 4);
+rm = await remind(mk({ RENEW }), at("2027-05-12"));
+check("after the date: still daily until it is moved on", rm.told === true && /since 2027-05-09/.test(mails[4].raw));
+mailDown = true; const n0 = mails.length; rm = await remind(mk({ RENEW }), at("2027-05-13"));
+check("nothing could leave: not kept, told at the next look", rm.told === false);
+mailDown = false; rm = await remind(mk({ RENEW }), at("2027-05-13") + 300000);
+check("... next look: told", rm.told === true && mails.length === n0 + 1);
+check("a broken RENEW tells nothing and breaks nothing", dueRenewals({ RENEW: "{oops" }).length === 0 && dueRenewals({ RENEW: '[["2027-13", "x"], ["2027-01-01"], 5]' }, at("2026-12-31")).length === 0 && dueRenewals({}).length === 0);
+const tomlR = readFileSync(join(W, "wrangler.toml"), "utf8"), mR = tomlR.match(/^RENEW = '(.*)'$/m);
+let live = null; try { live = JSON.parse(mR[1]); } catch {}
+check("the live list: the Store secret, lockqz.com and the Apple membership, each a real date with what to do", Array.isArray(live) && live.length === 3 && live.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && !isNaN(Date.parse(x[0])) && x[1].length > 40)
+  && /lockqz\.com/.test(live[1][1]) && /Apple Developer/.test(live[2][1]) && /STORE_CLIENT_SECRET/.test(live[0][1]), mR && mR[1].slice(0, 200));
+let ran2 = []; await worker.scheduled({}, mk({ RENEW }), { waitUntil(p) { ran2.push(p); } }); await Promise.all(ran2);
+check("the clock runs both the look and the renewals", ran2.length === 2);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

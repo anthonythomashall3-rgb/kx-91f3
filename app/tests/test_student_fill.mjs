@@ -6,7 +6,7 @@
 //   F3 a box inside a page component (shadow root), and a plain box labelled Password
 //   F4 a later page of the same exam is filled with no hand-over; another exam's page is not
 //   F5 inside the attempt: never
-//   F6 a page with no password box: the address says #lqz-got (LOCKqz then shows the password itself)
+//   F6 a page with no password box: the address says #lqz-got (the password waits for the box; never shown)
 //   F7 no Sync key on this computer: nothing is synced, no LOCKqz request is made
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";

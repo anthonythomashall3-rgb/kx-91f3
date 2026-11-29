@@ -68,8 +68,31 @@ export async function run(env) {
   return { trouble, told };
 }
 
+// What LOCKqz needs that expires and nothing here can renew (RENEW in wrangler.toml: [["YYYY-MM-DD", "what to do"], ...]):
+// from 45 days before each date the owner is told once a week, in its last 7 days once a day, and after it once a day
+// until the date in RENEW is moved on (after renewing) and the Worker deployed again. One email for all that are due.
+const DAY = 86400000;
+export function dueRenewals(env, now = Date.now()) {
+  let list = []; try { list = JSON.parse(env.RENEW || "[]"); } catch {}
+  return (Array.isArray(list) ? list : []).filter(x => Array.isArray(x) && /^\d{4}-\d{2}-\d{2}$/.test(String(x[0])) && typeof x[1] === "string" && x[1])
+    .map(([day, what]) => ({ day, what, left: Math.ceil((Date.parse(day + "T00:00:00Z") - now) / DAY) })).filter(r => r.left <= 45);
+}
+export async function remind(env, now = Date.now()) {
+  const due = [];
+  for (const r of dueRenewals(env, now)) {
+    const last = Number(await env.STATE.get("renew:" + r.day) || 0);
+    if (now - last >= (r.left > 7 ? 7 : 1) * DAY - 600000) due.push(r);   // 10 minutes early is still on time (5-minute clock)
+  }
+  if (!due.length) return { told: null, due: [] };
+  const line = r => `- ${r.left > 0 ? `in ${r.left} day${r.left === 1 ? "" : "s"} (${r.day})` : `since ${r.day}`}: ${r.what}`;
+  const told = await tell(env, due.some(r => r.left <= 7) ? "LOCKqz: a renewal is due this week" : "LOCKqz: a renewal is coming up",
+    `${due.map(line).join("\n")}\n\nAfter renewing, move the date on in app/watch/wrangler.toml (RENEW) and deploy the watch again (cd app/watch && npx wrangler deploy).`);
+  if (told) for (const r of due) await env.STATE.put("renew:" + r.day, String(now));
+  return { told, due };
+}
+
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(run(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(run(env)); ctx.waitUntil(remind(env).catch(e => console.log("remind: " + (e && e.message || e)))); },
   // By hand, with the TEST_KEY secret: GET /?send=1 sends one test message; GET / looks once.
   async fetch(request, env) {
     const key = String(env.TEST_KEY || ""), got = String(request.headers.get("X-Watch-Key") || "");

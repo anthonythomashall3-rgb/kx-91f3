@@ -277,6 +277,17 @@ const GATE_LEAD_MS = 60 * 60000;
 // its own code (never ids from the network). Keep in sync with mac/browser-policy.py + windows/browser-policy.ps1.
 const ASSIST_TOOLS = { readwrite: "Read&Write", equatio: "Equatio", cowriter: "Co:Writer", snapread: "Snap&Read", readaloud: "Read Aloud" };
 const assistList = v => { let a = []; try { a = Array.isArray(v) ? v : JSON.parse(v || "[]"); } catch {} return [...new Set((Array.isArray(a) ? a : []).map(String).filter(k => Object.prototype.hasOwnProperty.call(ASSIST_TOOLS, k)))]; };
+// Exams another exam tool runs (sweep 42): Respondus LockDown Browser and Monitor, Proctorio, Honorlock, ProctorU and the
+// like bring their own browser, extension or exam password (often one the tool put on the exam itself), and LOCKqz's
+// password or its lock (extensions off, browsers it cannot police closed) would stop that exam. Known by what those tools
+// write into the exam's name in Brightspace (Respondus: "- Requires Respondus LockDown Browser"; Proctorio: "(Remotely
+// Proctored)" / "(Secure Browser)"), or by the Sync (sync.js reads the exam's own description: tool). LOCKqz never takes
+// such an exam: auto-protect skips it, an exam it held is let go at the next Sync, and it cannot be switched on.
+const EXAM_TOOLS = [[/lock\s*down\s*browser|respondus/i, "Respondus LockDown Browser"], [/proctorio|\(remotely proctored\)|\(secure browser\)/i, "Proctorio"],
+  [/honorlock/i, "Honorlock"], [/\bproctor\s?u\b/i, "ProctorU"], [/examity/i, "Examity"], [/proctortrack/i, "Proctortrack"], [/meazure/i, "Meazure Learning"],
+  [/proctor\s?360/i, "Proctor360"], [/safe exam browser/i, "Safe Exam Browser"], [/examplify|examsoft/i, "ExamSoft"]];
+const EXAM_TOOL_NAMES = new Set(EXAM_TOOLS.map(t => t[1]));
+const examTool = (name, said) => { const n = String(name || ""); for (const [re, t] of EXAM_TOOLS) if (re.test(n)) return t; return typeof said === "string" && EXAM_TOOL_NAMES.has(said) ? said : null; };
 // Exam rules (owner, 27 Nov 2026): what students may use in an exam beside Brightspace, set by the professor row by
 // row. Each row's programs and addresses are LOCKqz's own (mac/rules-catalog.json, shipped in every app); the server
 // keeps only the keys and sends the blocked ones. AI has no row: it is always blocked. Messaging and the rows with AI
@@ -1005,10 +1016,14 @@ export async function onRequest(context) {
   // A quiz LOCKqz does not protect: its class does not use LOCKqz (courseCovered), or its exam is shown as
   // "Not protected" (synced from Brightspace, no LOCKqz password, none being taken out). A quiz newer than
   // the last Sync is not known yet: it counts as protected (the Sync protects it by default).
+  // LOCKqz's password still in Brightspace (the exam or its whole class switched off, or its professor's access ended,
+  // and no Sync has taken the password out yet: pending_clear): only a computer LOCKqz locks can open the exam, so it
+  // stays LOCKqz's until then -- never an exam nobody can open.
   const examNotOurs = async (ou, qi) => {
-    if (!(await courseCovered(ou))) return true;
     const qp = await db.prepare("SELECT (SELECT 1 FROM quizzes WHERE ou=? AND qi=?) AS qrow, (SELECT 1 FROM bs_quizzes WHERE ou=? AND qi=?) AS bq, (SELECT 1 FROM pending_clear WHERE ou=? AND qi=?) AS pc").bind(ou, qi, ou, qi, ou, qi).first();
-    return !!(qp && !qp.qrow && qp.bq && !qp.pc);
+    if (qp && qp.pc) return false;
+    if (!(await courseCovered(ou))) return true;
+    return !!(qp && !qp.qrow && qp.bq);
   };
   const courseCovered = async ou => {
     const o = String(ou), d = laToday(), ex = [...exemptSet(env)];
@@ -4017,6 +4032,20 @@ export async function onRequest(context) {
         }
         if (drop.size) pre = { protect: pre.protect.filter(r => !drop.has("p" + key(r))), clear: pre.clear.filter(r => !drop.has("c" + key(r))) };
       }
+      // An exam another exam tool now runs, by its name in this Sync's own quiz list (examTool): LOCKqz lets go of it, as
+      // when the professor switches it off (its password comes off at this Sync and the professor's or the tool's own
+      // setting goes back), so that tool's browser, extension or password works. Auto-protect below also skips an exam the
+      // Sync found the tool in by its description (tool); the professor may still switch that one on himself.
+      const toolQi = new Set(), toolAny = new Set();
+      for (const ou of quizOus) for (const q of byOu.get(ou).quizzes.slice(0, 1000)) {
+        if (!q || typeof q !== "object") continue;
+        const k = `${ou}-${String(q.qi || "")}`;
+        if (examTool(q.name)) toolQi.add(k);
+        if (examTool(q.name, q.tool)) toolAny.add(k);
+      }
+      const letGo = pre.protect.filter(r => toolQi.has(`${r.ou}-${r.qi}`) && Number(r.gated) !== 1);
+      for (const r of letGo) st2.push(db.prepare("INSERT OR REPLACE INTO pending_clear (ou,qi,password) VALUES (?,?,?)").bind(String(r.ou), String(r.qi), r.password),
+        db.prepare("DELETE FROM quizzes WHERE ou=? AND qi=?").bind(String(r.ou), String(r.qi)));
       // Classes the professor turned LOCKqz off for (Sync panel or dashboard): no auto-protect there.
       const offSet = await classOff(mineA);
       let add = [];
@@ -4028,6 +4057,7 @@ export async function onRequest(context) {
             .results.forEach(r => seen.add(String(r.ou) + "-" + String(r.qi)));
         for (const ou of autoOus.filter(o => !offSet.has(o))) for (const q of byOu.get(ou).quizzes.slice(0, 1000)) {
           const qi = String(q && q.qi || ""); if (!/^\d+$/.test(qi) || seen.has(`${ou}-${qi}`)) continue;
+          if (toolAny.has(`${ou}-${qi}`)) continue;   // another exam tool runs it (examTool)
           const end = q.end ? Date.parse(q.end) : NaN; if (!isNaN(end) && end < Date.now()) continue;   // skip ended quizzes
           seen.add(`${ou}-${qi}`);
           add.push([rid(8), str(q.name), null, "LQ-" + rid(8), t, qi, me.id, `${ou}-${qi}`, ou, 0]);
@@ -4042,7 +4072,7 @@ export async function onRequest(context) {
       // ous: the classes the dashboard shows after this Sync (the panel shows exactly these);
       // class_off: those of them the professor turned LOCKqz off for.
       // fee: what students pay this semester (the Sync panel's Send email names it), null while the fee is off.
-      return json({ ...(add.length || released ? await bsState(mineA) : pre), auto_gate: gateRequired(), ous: A, class_off: [...offSet], fee: stuFee() });
+      return json({ ...(add.length || released || letGo.length ? await bsState(mineA) : pre), auto_gate: gateRequired(), ous: A, class_off: [...offSet], fee: stuFee() });
     }
     // The Sync's first step when the dashboard asked (a switch there, or Sync now): only what Brightspace does not
     // have yet (exams switched on whose LOCKqz password is not confirmed there, and passwords waiting to come off), from
@@ -4058,7 +4088,11 @@ export async function onRequest(context) {
       const st = await bsState(mineA), set = new Set();
       for (const part of chunk(mineA, 98))
         (await db.prepare(`SELECT ou,qi FROM bs_quizzes WHERE ou IN (${placeholders(part.length)}) AND bs_password_is_ours=1`).bind(...part).all()).results.forEach(r => set.add(String(r.ou) + "-" + String(r.qi)));
-      return json({ protect: st.protect.filter(r => !set.has(String(r.ou) + "-" + String(r.qi))).slice(0, 40), clear: st.clear.slice(0, 40), quick: true });
+      const want = st.protect.filter(r => !set.has(String(r.ou) + "-" + String(r.qi))).slice(0, 40);
+      const tools = new Set();   // an exam another exam tool runs: the full Sync lets go of it (examTool), never set it now
+      if (want.length) (await db.prepare(`SELECT b.ou, b.qi, b.name FROM json_each(?) j JOIN bs_quizzes b ON b.ou=json_extract(j.value,'$[0]') AND b.qi=json_extract(j.value,'$[1]')`).bind(JSON.stringify(want.map(r => [String(r.ou), String(r.qi)]))).all()).results
+        .forEach(b => { if (examTool(b.name)) tools.add(String(b.ou) + "-" + String(b.qi)); });
+      return json({ protect: want.filter(r => !tools.has(String(r.ou) + "-" + String(r.qi))), clear: st.clear.slice(0, 40), quick: true });
     }
     if (p === "/sync-result" && request.method === "POST") {
       const list = (Array.isArray(body.results) ? body.results : []).slice(0, 1000).filter(r => r && typeof r === "object");
@@ -4227,6 +4261,8 @@ export async function onRequest(context) {
       // exam that is not over, in a class LOCKqz is on for), not only at the next Sync.
       const mailOf = async () => !mailinOn() ? {} : (await db.prepare("SELECT 1 AS x FROM (SELECT 1) one LEFT JOIN bs_quizzes b ON b.ou=? AND b.qi=? WHERE NOT EXISTS (SELECT 1 FROM course_off co WHERE co.ou=?) AND (b.end_date IS NULL OR b.end_date='' OR b.end_date>?)").bind(ou, qi, ou, now()).first()) ? { mail: await quizMail(ou, qi) } : {};
       if (body.on) {
+        const tool = examTool((await db.prepare("SELECT name FROM bs_quizzes WHERE ou=? AND qi=?").bind(ou, qi).first())?.name);
+        if (tool) return json({ error: `This exam runs with ${tool}, which needs its own browser, extension or password. LOCKqz stays off for it.`, tool }, 409);
         if (ex && ex.quiz_id) {
           await db.batch([db.prepare("DELETE FROM pending_clear WHERE ou=? AND qi=?").bind(ou, qi), db.prepare("DELETE FROM lockqz_off WHERE ou=? AND qi=?").bind(ou, qi),
             db.prepare("UPDATE quizzes SET lock_id=? WHERE qi=? AND ou=? AND lock_id IS NOT ?").bind(`${ou}-${qi}`, qi, ou, `${ou}-${qi}`)]);
@@ -4459,7 +4495,8 @@ export async function onRequest(context) {
           const installed = d.length > 0, paid = !paidSet || paidSet.has(String(r.email||"").toLowerCase());
           return { name:r.name, email:r.email, assist: assist.get(String(r.ou) + "|" + String(r.email||"").toLowerCase()) || [], ta: !/learner|student/i.test(r.role||""), installed, paid, ready: installed && paid, platform: d[0]?.platform||null, last_seen: d[0]?.last_seen||null }; }),
         // has_own_password: the professor's own Brightspace password is on it and LOCKqz does not hold the exam (yet).
-        quizzes: qz.filter(q => q.ou === c.ou).map(q => ({ ...q, rules: ruleAt.get(String(q.ou) + "|" + String(q.qi)) || null, has_own_password: Number(q.bs_has_password) === 1 && Number(q.bs_password_is_ours) !== 1 && !q.lock_id })) })) });
+        // tool: another exam tool runs it (examTool); LOCKqz stays off for it.
+        quizzes: qz.filter(q => q.ou === c.ou).map(q => ({ ...q, rules: ruleAt.get(String(q.ou) + "|" + String(q.qi)) || null, has_own_password: Number(q.bs_has_password) === 1 && Number(q.bs_password_is_ours) !== 1 && !q.lock_id, tool: examTool(q.name) })) })) });
     }
 
     // Which events (events.quiz_id = "<ou>-<qi>") belong to the caller? Those of the courses they

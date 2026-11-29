@@ -463,7 +463,10 @@ const ended = q => (q.end_date && Date.parse(q.end_date) < now()) || (q.due_date
 // The quizzes LOCKqz covers for a class: every quiz that has not ended, hidden (inactive) ones too (they
 // are protected before they open). The Sync panel uses this exact rule (sync.js: openQ), so both screens
 // list the same exams with the same switches.
-const current = c => c.quizzes.filter(q => !ended(q) || Number(q.gated) === 1);   // a running gate stays listed until it stops
+// An exam another exam tool runs (LockDown Browser, Proctorio, Honorlock ...: /bs tool): LOCKqz stays off for it, so it is
+// not one of the exams LOCKqz protects; the class page lists it with the tool's name.
+const toolOf = q => q && typeof q.tool === "string" ? q.tool : "";
+const current = c => c.quizzes.filter(q => !toolOf(q) && (!ended(q) || Number(q.gated) === 1));   // a running gate stays listed until it stops
 // Brightspace does not match LOCKqz yet: on but our password not there, or off but our password still there.
 const pend = q => q.password ? !q.bs_password_is_ours : !!q.bs_password_is_ours;
 // A past exam is called protected ONLY on proof: Brightspace showed LOCKqz's password going on (prot_at)
@@ -486,7 +489,9 @@ function refusedWhy(m){ m = String(m || "");
   return /did not stick/i.test(m) ? "Brightspace did not keep LOCKqz's password on this exam." : /\b40[13]\b/.test(m) ? "Brightspace did not let your account change this exam."
     : /\b404\b/.test(m) ? "Brightspace could not find this exam." : "Brightspace did not take the change" + (m ? ": " + m.slice(0, 120) : "."); }
 function rowSt(q){ const on = !!q.password;
-  let own = false; try { own = !!JSON.parse(q.orig || "{}").pw; } catch (e) {}   // the professor's own password, saved by the Sync
+  // The professor's own password, saved by the Sync: /bs sends it as orig_password (withOrig).
+  let own = typeof q.orig_password === "string" && q.orig_password !== "";
+  if (!own && q.orig) try { own = !!JSON.parse(q.orig).pw; } catch (e) {}
   if (!pend(q)) return on ? ["ok", "Protected", own ? "Students never type a password: LOCKqz enters its own. Yours is saved and comes back if you switch LOCKqz off." : ""] : ["", "Not protected"];
   if (syncing()) return ["", "Saving…"];
   if (q.sync_err) return ["warn", "Brightspace refused", refusedWhy(q.sync_err)];
@@ -695,7 +700,7 @@ const HIDDEN_TXT = () => "Only this class's instructor can turn LOCKqz on for it
 const PENDNOTE = (st, ou) => `<div class="note warn pendnote${syncing() ? " hide" : ""}"${ou ? ` data-ou="${esc(ou)}"` : ""}><span>One more click to send these changes to Brightspace.${st ? `<span class="syncst muted" style="display:block">${SYNCMSG === "Syncing…" ? "" : syncHtml(SYNCMSG)}${SYNCHELPON ? SYNCHELP() : ""}</span>` : ""}</span><button class="btn warn" onclick="syncNow()">Sync now</button></div>`;
 function viewClass(ou){
   const c = BS.courses.find(x=>x.ou===ou); if(!c) return viewHome();
-  const s = classStats(c), past = c.quizzes.filter(q=>ended(q) && Number(q.gated) !== 1);
+  const s = classStats(c), past = c.quizzes.filter(q=>ended(q) && Number(q.gated) !== 1), tools = c.quizzes.filter(q=>toolOf(q) && !ended(q));
   if(c.roster_hidden) return `${BACK('', 'All classes')}
   <div class="band"><div><h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.015em">${esc(cname(c))}</h1><p class="sub">${esc(c.code||"")}${c.code?" · ":""}from Brightspace, updated ${ago(c.synced_at)}</p></div></div>
   <div class="note warn"><span>${HIDDEN_TXT()}</span></div>
@@ -703,6 +708,8 @@ function viewClass(ou){
   const row = q => { const on=!!q.password, lv = `#live/${esc(ou)}-${esc(q.qi)}`;
     return `<li class="ex"><div class="grow"><span class="t" style="color:${on?'var(--ink)':'#6b6861'}">${esc(q.name)}</span><span class="d">${q.active===0?"hidden in Brightspace · ":""}${span(q)}${live(q)?` · <a href="${lv}">in progress — watch</a>`:on?` · <a href="${lv}">watch live</a>`:""}</span>${rulePill(c,q)}</div>
       <button class="sw" aria-pressed="${on}" aria-label="Protect this exam" data-ou="${esc(ou)}" data-qi="${esc(q.qi)}" onclick="this.disabled=true;setQuiz(this.dataset.ou,this.dataset.qi,${!on})">${stHtml(ou, q)}<i></i></button></li>`; };
+  const toolRow = q => `<li class="ex"><div class="grow"><span class="t" style="color:#6b6861">${esc(q.name)}</span><span class="d">${q.active===0?"hidden in Brightspace · ":""}${span(q)}</span></div>
+      <b class="st" title="${esc(toolOf(q))} runs this exam with its own browser, extension or password, so LOCKqz stays off for it." style="min-width:110px;text-align:right">Uses ${esc(toolOf(q).replace(/^Respondus /, ""))}</b></li>`;
   return `${BACK('', 'All classes')}
   <div class="band"><div><h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-.015em">${esc(cname(c))}</h1><p class="sub">${esc(c.code||"")}${c.code?" · ":""}${pl(c.students.length, "student")} · from Brightspace, updated ${ago(c.synced_at)}</p></div>
     <button class="sw" aria-pressed="${s.on}" aria-label="LOCKqz on for this class" data-ou="${esc(ou)}" onclick="setClass(this.dataset.ou,${!s.on})"><b>LOCKqz ${s.on?"on":"off"}</b><i></i></button></div>
@@ -710,7 +717,7 @@ function viewClass(ou){
     <section class="card"><div class="hrow"><h2>Exams</h2><span>${c.off ? "LOCKqz is off for this class" : "every exam starts protected"}</span></div>
       ${s.cur.length && s.on ? `<p class="muted" style="margin:6px 0 0">${GATE() ? "Nothing to do. LOCKqz sets the password and, while your browser is open, lets in students who have LOCKqz." : "Nothing to do. LOCKqz sets the password. Only students with LOCKqz can open the exam."}</p>` : ""}
       ${c.quizzes.some(pend) ? PENDNOTE(true, ou) : ""}${SYNCNOTE()}
-      <ul class="list">${s.cur.map(row).join("") || `<li class="d">No upcoming exams in Brightspace.</li>`}</ul>
+      <ul class="list">${s.cur.map(row).join("") + tools.map(toolRow).join("") || `<li class="d">No upcoming exams in Brightspace.</li>`}</ul>
       ${past.length ? `<details class="past"><summary>${past.length} past</summary><ul class="list">${past.map(q=>`<li><div class="grow"><span class="t" style="color:#6b6861">${esc(q.name)}</span><span class="d">${q.end_date?"ended "+when(q.end_date):q.due_date?"due "+when(q.due_date):""}</span></div>${protPast(q)}</li>`).join("")}</ul></details>` : ""}
     </section>
     <section class="card"><div class="hrow"><h2>Students</h2><span><b style="color:var(--ok)">${s.ready} ready</b>${s.missing.length?` · <b style="color:var(--warn)">${s.missing.length} not yet</b>`:""}</span></div>

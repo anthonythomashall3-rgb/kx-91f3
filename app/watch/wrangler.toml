@@ -22,3 +22,6 @@ PROF_SITE = "https://professor.lockqz.com"
 MAIL_FROM = "watch@lockqz.com"
 # One or more verified Email Routing destination addresses, comma-separated.
 MAIL_TO = "lockqz.app@gmail.com"
+# What expires and nothing here can renew: [["YYYY-MM-DD", "what to do"], ...]. The owner is told by email from 45 days
+# before (weekly, daily in the last week). After renewing, move the date on here and deploy again.
+RENEW = '[["2027-05-09", "Check the Microsoft Store client secret (Azure portal, App registrations, the app the Release uses for Store submissions, Certificates & secrets). It was made 9 Nov 2026 and Azure secrets last 6 to 24 months; when it expires, new versions stop reaching the Microsoft Store. Make a new one and put it in the repository secret STORE_CLIENT_SECRET."], ["2027-11-01", "Renew lockqz.com (Cloudflare dashboard, Domain Registration). It is registered until 1 Nov 2027; if it lapses, lockqz.com, professor.lockqz.com and support@lockqz.com stop."], ["2027-11-10", "Renew the Apple Developer Program membership (developer.apple.com, Account). It ends 10 Nov 2027; after that the Mac installer is no longer Apple-signed and app releases stop."]]'
