@@ -19,7 +19,7 @@
       $("counts").textContent = ""; $("next").hidden = true; $("sync").disabled = true; return;
     }
     const s = st.status || {};
-    if (st.signin) setStatus("Sign in to Brightspace to sync", "warn");
+    if (st.signin) { setStatus("Sign in to Brightspace to sync", "warn"); $("signnote").hidden = true; }   // the status line says it already
     else setStatus("Connected" + (s.name ? " \u00b7 Prof. " + lastName(s.name) : ""), "ok");
     $("synced").textContent = "Last synced " + ago(st.lastSync);
     // Protected = LOCKqz's password confirmed in Brightspace; the rest are shown as waiting.
@@ -39,13 +39,13 @@
   }
   $("dash").onclick = () => { api.tabs.create({ url: base() + "/" }); window.close(); };
   $("sync").onclick = async () => {
-    $("sync").disabled = true; $("sync").textContent = "Syncing\u2026";
+    $("sync").disabled = true; $("sync").textContent = "Syncing\u2026"; $("signnote").hidden = !!st.signin;   // while it syncs: it needs the sign-in
     try { await api.runtime.sendMessage({ t: "sync" }); } catch {}
     const t0 = Date.now(), was = !!st.signin;   // "sign in" already showing: this click is the retry, so wait for its own answer
     const wait = setInterval(async () => {
       const n = await api.storage.local.get(["lastSync", "lastCheck", "signin"]);
-      if (Number(n.lastSync) > t0 || Number(n.lastCheck) > t0) { clearInterval(wait); await api.storage.local.set({ statusAt: 0 }); $("sync").textContent = "Synced"; await draw(); await fetchStatus(); setTimeout(() => { $("sync").textContent = "Sync now"; }, 2500); }
-      else if ((n.signin && (!was || Date.now() - t0 > 45000)) || Date.now() - t0 > 180000) { clearInterval(wait); $("sync").textContent = "Sync now"; await draw(); }
+      if (Number(n.lastSync) > t0 || Number(n.lastCheck) > t0) { clearInterval(wait); $("signnote").hidden = true; await api.storage.local.set({ statusAt: 0 }); $("sync").textContent = "Synced"; await draw(); await fetchStatus(); setTimeout(() => { $("sync").textContent = "Sync now"; }, 2500); }
+      else if ((n.signin && (!was || Date.now() - t0 > 45000)) || Date.now() - t0 > 180000) { clearInterval(wait); $("signnote").hidden = true; $("sync").textContent = "Sync now"; await draw(); }
     }, 1000);
   };
   // Another school's Brightspace: the professor types its address; the browser asks them to allow that one

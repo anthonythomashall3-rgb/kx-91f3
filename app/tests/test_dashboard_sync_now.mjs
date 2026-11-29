@@ -10,6 +10,8 @@
 //   S5 a professor change on the dashboard is sent to Brightspace by the button (quiz password removed)
 //   S7 an exam's switch on the class page: "Saving…" at once, "Protected" within seconds (the Sync's quick first
 //      step, before its full read of Brightspace), never "Waiting for Brightspace"
+//   N  while it syncs (Sync now on Home, a switch on the class page): the note that the professor must be signed in to
+//      Brightspace in this browser for LOCKqz to sync; gone when the sync ends
 //   S8 Brightspace refuses a change: the switch says "Brightspace refused" (why, on hover), no retry loop; Sync now
 //      puts it right once Brightspace takes it
 import { createRequire } from "node:module";
@@ -152,11 +154,15 @@ check("the quiz got its LOCKqz password in Brightspace", await waitFor(() => /^L
 check("the dashboard filled in by itself (class shown)", await waitFor(async () => /ECON 203/.test(await dash.textContent("body"))));
 
 console.log("S3 the button now syncs through that tab: no bookmark click");
-const before = syncs();
+const before = syncs(), SIGN = /You need to be signed in to Brightspace in Chrome for LOCKqz to sync\./;
+BS.slow = 2500;   // a sync long enough to read the page while it runs
 await dash.click("button:has-text('Sync now')");
 check("the dashboard says it is syncing", /Syncing/.test(await status()) || /Synced just now/.test(await status()), await status());
+check("N while it syncs: the note that Brightspace needs the professor signed in", await waitFor(async () => /Syncing with Brightspace/.test(await status()) && SIGN.test(await status()), 3000), await status());
 check("a sync ran", await waitFor(() => syncs() === before + 1), lqCalls.join(","));
 check("the dashboard says 'Synced just now.'", await waitFor(async () => /Synced just now\./.test(await status())), await status());
+BS.slow = 0;
+check("N the note goes when the sync ends", !SIGN.test(await status()), await status());
 check("no new tab opened", context.pages().length === 2 + (pages0 - 1), context.pages().length);
 
 console.log("S4 after a dashboard reload the button still finds the Brightspace tab");
@@ -201,12 +207,16 @@ await dash.evaluate(() => { window.__seen = 0; new MutationObserver(() => { if (
 BS.slow = 4000; const s7 = syncs(), c7 = lqCalls.length;
 await dash.click('button.sw[data-qi="111"]');
 check("Saving… at once", await waitFor(async () => (await lab()) === "Saving…", 3000), await lab());
+const note7 = () => dash.evaluate(() => { const n = document.querySelector(".syncnote"); return n && getComputedStyle(n).display !== "none" ? n.innerText : ""; });
+check("N the class page says it is syncing, and that it needs the Brightspace sign-in", await waitFor(async () => /Syncing with Brightspace/.test(await note7()) && SIGN.test(await note7()), 3000), await note7());
+check("N one note: 'One more click' stays hidden meanwhile", await dash.evaluate(() => [...document.querySelectorAll(".pendnote")].every(n => getComputedStyle(n).display === "none")));
 check("Protected within seconds, before the full Sync's upload", await waitFor(async () => (await lab()) === "Protected", 12000) && syncs() === s7, `${await lab()} full syncs: ${syncs() - s7}`);
 check("the quick step asked LOCKqz for what Brightspace does not have yet", lqCalls.slice(c7).includes("/sync-state"), lqCalls.slice(c7).join(","));
 check("Brightspace has LOCKqz's password", /^LQ-/.test(BS.quizzes[0].Password || ""), BS.quizzes[0].Password);
 check("the full Sync follows", await waitFor(() => syncs() === s7 + 1, 30000), syncs() - s7);
 await dash.waitForTimeout(1500);
 check("still Protected after it", (await lab()) === "Protected", await lab());
+check("N the note goes when the sync ends", (await note7()) === "", await note7());
 check("never 'Waiting for Brightspace'", (await dash.evaluate(() => window.__seen)) === 0);
 BS.slow = 0;
 

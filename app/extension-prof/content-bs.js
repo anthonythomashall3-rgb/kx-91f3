@@ -54,7 +54,7 @@
     if (!r || !r.key) return;
     me = r;
     if (r.first) {
-      if (r.run) { firstWaiting = true; showCard("Syncing your classes\u2026 They'll be on your LOCKqz dashboard in about a minute.", 180000); }   // gone by itself if Brightspace never answers (sign-in page)
+      if (r.run) { firstWaiting = true; showCard("Syncing your classes\u2026 They'll be on your LOCKqz dashboard in about a minute. You need to be signed in to Brightspace for LOCKqz to sync.", 180000); }   // gone by itself if Brightspace never answers (sign-in page)
       else doneCard(0);
     }
     if (r.run) inject(r, !!r.force, r.role === "gate");
