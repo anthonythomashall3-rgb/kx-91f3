@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-11-29 07:35 ET — 01UUDg7bfP: a sign-in note wherever LOCKqz shows a sync with Brightspace. Holding app/cloudflare/public/dashboard.html, app/extension-prof/ (popup.html, popup.js, content-bs.js, manifest.json, dist/), app/tests/run_all.sh and a new test.
 
 ## Recently finished
 - 2026-11-28 18:05 ET — 01UUDg7bdP: exams with the professor's own Brightspace password are protected by themselves (server e7a322c, Release 46200122927 green): the Sync saves that password first and puts it back when LOCKqz is switched off; dashboard "Protected" with a hover note. test_sweep41.mjs; R9 / R-fix3, C3, E4c follow. No files held.
