@@ -44,12 +44,15 @@ const cl = [{ id: "4000", name: "Bristow, Duke", email: "dbristow@usc.edu", role
   { id: "5001", name: "One, Stu", email: "stu1@usc.edu", role: "Student" }, { id: "5002", name: "Two, Stu", email: "stu2@usc.edu", role: "Student" }];
 await api("/signup", { email: "athall@usc.edu", password: "adminpass1", name: "Anthony Hall" });
 await api("/sync", { courses: [{ ou: OU, name: "20263_14792 BUAD-306: Business Finance", code: "20263_14792", role: "Teaching Assistant", classlist: cl, quizzes: [] }] }, ADMIN);
-async function invited(email, until = "2026-12-31") { const r = await api("/invite", { email, until }, ADMIN);
+async function invited(email, until = "2099-12-31") { const r = await api("/invite", { email, until }, ADMIN);
   return (await api("/signup", { email, password: email.split("@")[0] + "-pass-1", invite: r.data.code })).data?.token; }
 const BT = await invited("dbristow@usc.edu");
 // Exams in Los Angeles time (the browser below runs there): one on a single day, one over two days.
+// (Pacific time is UTC-8 in winter and UTC-7 in summer: the offset that gives that hour there.)
 const la = (dd, h) => { const d = new Date(Date.now() + dd * day); const ymd = d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
-  return new Date(`${ymd}T${String(h).padStart(2, "0")}:00:00-08:00`).toISOString(); };
+  const at = off => new Date(`${ymd}T${String(h).padStart(2, "0")}:00:00${off}`);
+  const hourThere = t => Number(t.toLocaleString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }));
+  return (hourThere(at("-08:00")) === h ? at("-08:00") : at("-07:00")).toISOString(); };
 const quizzes = [{ qi: "901", name: "Exam 3", start: la(5, 12), end: la(5, 15), active: true },
   { qi: "902", name: "Take-home Final", start: la(9, 9), end: la(10, 9), active: true }];
 let r = await api("/sync", { whoami: { id: "4000", name: "Duke Bristow" }, courses: [{ ou: OU, name: "20263_14792 BUAD-306: Business Finance", code: "20263_14792", role: "Instructor", classlist: cl, quizzes }] }, { "X-LOCKqz-Teacher": BT });

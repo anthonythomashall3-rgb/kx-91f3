@@ -92,7 +92,7 @@ const OU = "302972", day = 86400e3, iso = d => new Date(Date.now() + d).toISOStr
 const cl = [{ id: "4000", name: "Bristow, Duke", email: "dbristow@usc.edu", role: "Instructor" }, { id: "5001", name: "One, Stu", email: "stu1@usc.edu", role: "Student" }];
 await api("/signup", { email: "athall@usc.edu", password: "adminpass1", name: "Admin" });
 await api("/sync", { courses: [{ ou: OU, name: "20263_14792 BUAD-306: Business Finance", code: "20263_14792", role: "Instructor", classlist: cl, quizzes: [] }] }, ADMIN);
-const inv = await api("/invite", { email: "dbristow@usc.edu", until: "2026-12-31" }, ADMIN);
+const inv = await api("/invite", { email: "dbristow@usc.edu", until: "2099-12-31" }, ADMIN);
 const BT = (await api("/signup", { email: "dbristow@usc.edu", password: "dbristow-pass-1", invite: inv.data.code })).data?.token;
 const T = { "X-LOCKqz-Teacher": BT };
 const quizzes = [{ qi: "901", name: "Exam 3", start: iso(-day), end: iso(5 * day), active: true }, { qi: "902", name: "Final Exam", start: iso(-day), end: iso(9 * day), active: true }];

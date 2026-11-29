@@ -225,7 +225,7 @@ function parse(m, opts) {
   const amts = (bodyNoMemo.match(/amount[^$\n]{0,20}\$\s?[0-9][0-9,]*(?:\.[0-9]{1,2})?/i) || [""])[0];
   const amt = (subject.match(AMT) || amts.match(AMT) || bodyNoMemo.match(AMT) || [])[1];
   if (!amt) reasons.push("no amount found");
-  // Memo codes as people type them: "LQS4M8TX", "lqs-4m8tx", "LQ S 4M8TX", professor "LQ7K3PXA".
+  // Memo codes as people type them: "LQS4M8TX", "lqs-4m8tx", "LQ S 4M8TX", professor "LQ7K3PX".
   const code = (body.match(/(?:^|[^A-Za-z0-9])(LQ[\s-]?S?[\s-]?[A-Za-z0-9]{5})(?![A-Za-z0-9])/i) || [])[1];
   const memo = code ? code.toUpperCase().replace(/[\s-]/g, "") : (body.match(/(?:memo|note|message)[:\s]+(.{1,140})/i) || ["", ""])[1];
   // Who paid, as the bank or Venmo names them: "<name> sent you $20", "You received $20 from <name>",

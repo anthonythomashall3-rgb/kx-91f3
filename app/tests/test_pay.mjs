@@ -7,6 +7,11 @@ import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHmac, createHash, randomBytes } from "node:crypto";
 
+// The term checks below are written for a day in Fall 2026 (USC's listed terms): the clock is pinned there, so the
+// suite gives the same answers on any real date. new Date() follows Date.now, so the jumps below move both.
+{ const R = Date, off = R.parse("2026-10-15T19:00:00Z") - R.now();
+  class Pinned extends R { constructor(...a) { super(...(a.length ? a : [Pinned.now()])); } static now() { return R.now() + off; } }
+  globalThis.Date = Pinned; }
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CF = join(HERE, "..", "cloudflare");
 const tmp = mkdtempSync(join(tmpdir(), "lqz-pay-"));

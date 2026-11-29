@@ -1620,7 +1620,9 @@ export async function onRequest(context) {
   // [first day of classes, last day of finals (summer: last day of classes)]. Access paid for a term
   // lasts through its last day; after that the person is unpaid until they pay for the next term.
   // Years not listed use typical USC dates until the table is updated.
-  const TERMS = { "20263": ["2026-08-24","2026-12-16"], "20271": ["2027-01-11","2027-05-12"], "20272": ["2027-05-19","2027-08-10"] };
+  const TERMS = { "20263": ["2026-08-24","2026-12-16"], "20271": ["2027-01-11","2027-05-12"], "20272": ["2027-05-19","2027-08-10"],
+    "20273": ["2027-08-23","2027-12-15"], "20281": ["2028-01-10","2028-05-10"], "20282": ["2028-05-17","2028-08-08"],
+    "20283": ["2028-08-21","2028-12-13"], "20291": ["2029-01-08","2029-05-09"], "20292": ["2029-05-16","2029-08-07"] };
   // A school with its own calendar sets TERM_DATES (JSON, the same shape: {"20271":["2027-01-19","2027-05-08"]}).
   // Its terms replace the ones above; an entry that is not two dates in order is left out.
   try { const own = JSON.parse(env.TERM_DATES || "null"), D = /^\d{4}-\d{2}-\d{2}$/;

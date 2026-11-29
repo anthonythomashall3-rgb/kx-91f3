@@ -69,7 +69,9 @@ try {
   const code = r[0].data.code;
   r = await many(6, () => call("/pay/notify", { payments: [{ txn: "s10-z1", amount: 200, payer: "P", note: code, via: "zelle" }] }, { pay: true }));
   const st = (await call("/pay/start", { email: em, t: payT(env, em) })).data;
-  check("one Zelle payment reported 6 times at once: one row, counted once, student paid", sts(r) === "200,200,200,200,200,200" && cnt("SELECT COUNT(*) c FROM payments WHERE code=?", code) === 1 && st?.paid === true && Number(st.received) === 180, sts(r) + " rows " + cnt("SELECT COUNT(*) c FROM payments WHERE code=?", code) + " received " + st?.received);
+  // From 6 weeks before the next term the pay page speaks of that term (nothing received for it yet).
+  const paidFor = sqlite.prepare("SELECT term FROM payments WHERE code=?").get(code)?.term;
+  check("one Zelle payment reported 6 times at once: one row, counted once, student paid", sts(r) === "200,200,200,200,200,200" && cnt("SELECT COUNT(*) c FROM payments WHERE code=?", code) === 1 && st?.paid === true && Number(st.received) === (st.term === paidFor ? 180 : 0), sts(r) + " rows " + cnt("SELECT COUNT(*) c FROM payments WHERE code=?", code) + " received " + st?.received);
   r = await many(6, () => call("/my-sections", null, { teacher: P, get: true }));
   check("6 dashboard loads at once: one professor memo", new Set(r.map(x => x.data?.memo)).size === 1 && !!r[0].data?.memo && cnt("SELECT COUNT(*) c FROM pay_codes") === 1, [...new Set(r.map(x => x.status + ":" + x.data?.memo))].join(","));
   const em2 = "c10@usc.edu", c2 = (await call("/pay/start", { email: em2, t: payT(env, em2) })).data?.code;

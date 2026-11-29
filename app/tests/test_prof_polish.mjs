@@ -46,7 +46,7 @@ await api("/sync", { courses: [{ ou: OU, name: "20263_14792 BUAD-306: Business F
 const row = em => sqlite.prepare("SELECT id, name, verified FROM teachers WHERE email=?").get(em);
 
 console.log("N names come from the class list, never the email address");
-let r = await api("/invite", { email: "dbristow@usc.edu", until: "2026-12-31" }, ADMIN);
+let r = await api("/invite", { email: "dbristow@usc.edu", until: "2099-12-31" }, ADMIN);
 r = await api("/signup", { email: "dbristow@usc.edu", password: "bristow-pass1", invite: r.data.code });
 const BT = r.data?.token;
 check("sign-up with no name typed -> named 'Duke Bristow' from the class list", r.status === 200 && row("dbristow@usc.edu")?.name === "Duke Bristow" && r.data.name === "Duke Bristow", JSON.stringify(r.data));

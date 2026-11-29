@@ -26,6 +26,8 @@ let pass = 0, fail = 0;
 const check = (m, c, i = "") => { if (c) { pass++; console.log("  ok:", m); } else { fail++; console.log("  FAIL:", m + (i ? `  (${i})` : "")); } };
 const API = "https://lockqz.test/api", ORIGIN = "https://lockqz.test", HOST = "usc.brightspace.com";
 const OU = 98765, QI = 12345, END = "2099-01-01T00:00:00.000Z";
+// The class runs now, whatever the real date (a class that ended is left out of the Sync).
+const C_START = new Date(Date.now() - 100 * 864e5).toISOString(), C_END = new Date(Date.now() + 100 * 864e5).toISOString();
 const SCHEMA = readFileSync(join(CF, "schema.sql"), "utf8");
 const MIGR = readdirSync(CF).filter(f => /^migrate_\d+.*\.sql$/.test(f)).sort();
 const jr = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } });
@@ -71,7 +73,7 @@ async function world({ courses, seed = true } = {}) {
   w.q = (sql, ...a) => sqlite.prepare(sql).get(...a);
   w.qa = (sql, ...a) => sqlite.prepare(sql).all(...a);
   // ---- simulated Brightspace ----
-  const BS = w.BS = { courses: courses || [{ ou: OU, name: "ECON 203", code: "ECON-203", role: "Instructor", lis: [], start: "2026-08-20T00:00:00Z", end: "2026-12-20T00:00:00Z", classlist: CLASS(), quizzes: [mkQuiz(QI, { Name: "Midterm" })] }],
+  const BS = w.BS = { courses: courses || [{ ou: OU, name: "ECON 203", code: "ECON-203", role: "Instructor", lis: [], start: C_START, end: C_END, classlist: CLASS(), quizzes: [mkQuiz(QI, { Name: "Midterm" })] }],
     sa: { [QI]: { "4005": DEE() } }, attempts: {}, puts: [], saPuts: [], hook: null, xsrf: null, saDelay: 0, saIn: 0, saMax: 0,
     failSaPut: false, failSaDel: false, failSaGet: 0, nonPagedClasslist: true };
   w.quiz = (qi = QI) => { for (const c of BS.courses) { const q = c.quizzes.find(x => String(x.QuizId) === String(qi)); if (q) return q; } return null; };
@@ -239,7 +241,7 @@ console.log("F17 class list read with classlist/paged/ (all pages); admits run i
 {
   const big = [person(4000, "Prof", "prof@usc.edu", "Instructor", 101)];
   for (let i = 1; i <= 250; i++) big.push(person(5000 + i, "S" + i, `s${i}@usc.edu`, "Student", 110));
-  w = await world({ courses: [{ ou: OU, name: "BIG 101", role: "Instructor", start: "2026-08-20T00:00:00Z", classlist: big, quizzes: [mkQuiz(QI)] }] });
+  w = await world({ courses: [{ ou: OU, name: "BIG 101", role: "Instructor", start: C_START, classlist: big, quizzes: [mkQuiz(QI)] }] });
   w.BS.nonPagedClasslist = false;   // the unbounded route times out on a big class
   t = syncTab(w); await t.run();
   const sent = (w.syncBodies().pop() || { courses: [{}] }).courses[0].classlist, n = sent ? sent.length : null;
@@ -281,7 +283,7 @@ console.log("F8 professor with 90 active staff courses: the current (newest) one
 {
   const cs = [];
   for (let i = 0; i < 90; i++) cs.push({ ou: 10000 + i, name: "OLD " + i, role: "Instructor", start: new Date(Date.UTC(2015, 0, 1) + i * 30 * 86400e3).toISOString(), end: null, classlist: CLASS(), quizzes: [], seed: false });
-  cs.push({ ou: OU, name: "ECON 203", role: "Instructor", start: "2026-08-20T00:00:00Z", end: "2026-12-20T00:00:00Z", classlist: CLASS(), quizzes: [mkQuiz(QI)] });
+  cs.push({ ou: OU, name: "ECON 203", role: "Instructor", start: C_START, end: C_END, classlist: CLASS(), quizzes: [mkQuiz(QI)] });
   cs.push({ ou: 20000, name: "ENDED", role: "Instructor", start: "2026-01-10T00:00:00Z", end: "2026-05-20T00:00:00Z", classlist: CLASS(), quizzes: [], seed: false });
   w = await world({ courses: cs }); t = syncTab(w); await t.run();
   const tc = w.q("SELECT 1 AS x FROM teacher_courses tc JOIN teachers t ON t.id=tc.teacher_id WHERE t.email='prof@usc.edu' AND tc.ou=?", String(OU));
@@ -380,7 +382,7 @@ console.log("F6 / C3 the professor's own password and hidden setting are saved f
 console.log("C4 other schools' role names and LIS roles; lis_roles + role_id sent");
 for (const [role, lis, want] of [["Lecturer", [], true], ["Course Leader", [], true], ["Tutor", [], true], ["Course Staff", ["urn:lti:role:ims/lis/Instructor"], true],
                                  ["Student", ["urn:lti:instrole:ims/lis/Instructor", "urn:lti:role:ims/lis/Learner"], false]]) {
-  w = await world({ courses: [{ ou: OU, name: "BIO 1", role, lis, start: "2026-08-20T00:00:00Z", classlist: CLASS(), quizzes: [mkQuiz(QI)] }] });
+  w = await world({ courses: [{ ou: OU, name: "BIO 1", role, lis, start: C_START, classlist: CLASS(), quizzes: [mkQuiz(QI)] }] });
   t = syncTab(w); await t.run();
   const b = w.syncBodies().pop();
   if (want) check(`C4 "${role}"${lis.length ? " + " + lis[0] : ""}: course read, lis_roles + role_id sent`, b && b.courses.length === 1 && JSON.stringify(b.courses[0].lis_roles) === JSON.stringify(lis) && b.courses[0].classlist[1].role_id === 110, b ? JSON.stringify(b.courses[0]).slice(0, 120) : t.text());

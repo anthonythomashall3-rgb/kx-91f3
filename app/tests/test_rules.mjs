@@ -81,7 +81,7 @@ const cl = [{ id: "4000", name: "Bristow, Duke", email: "dbristow@usc.edu", role
   { id: "5002", name: "Two, Stu", email: "stu2@usc.edu", role: "Student" }];
 await api("/signup", { email: "athall@usc.edu", password: "adminpass1", name: "Admin" });
 await api("/sync", { courses: [{ ou: OU, name: "20263_14792 BUAD-306: Business Finance", code: "20263_14792", role: "Instructor", classlist: cl, quizzes: [] }] }, ADMIN);
-const inv = await api("/invite", { email: "dbristow@usc.edu", until: "2026-12-31" }, ADMIN);
+const inv = await api("/invite", { email: "dbristow@usc.edu", until: "2099-12-31" }, ADMIN);
 const BT = (await api("/signup", { email: "dbristow@usc.edu", password: "dbristow-pass-1", invite: inv.data.code })).data?.token;
 const T = { "X-LOCKqz-Teacher": BT };
 const iso = d => new Date(Date.now() + d).toISOString();

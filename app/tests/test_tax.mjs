@@ -156,10 +156,17 @@ r = await call(ON, "/pay/bank", { email: "hu@usc.edu" });
 check("second ask within 10 min: no second email", r.data.again === true && mails.filter(m => m.to === "hu@usc.edu").length === 1);
 r = await onRequest({ request: new Request(BASE + "/api/pay/bank", { method: "POST", headers: { "Content-Type": "application/json", "X-LOCKqz-Pay": SECRET }, body: JSON.stringify({ email: "iv@gmail.com" }) }), env: ON }).then(x => x.json());
 check("Gmail script asks for a professor: sent", r.sent === true && mails.some(m => m.to === "iv@gmail.com"), JSON.stringify(r));
-{ const tk = (await call(ON, "/login", { email: "pd@usc.edu", password: "profpass7!" })).data.token, memo = (await getc(ON, "/my-sections", { teacher: tk })).data.memo;
-  await notify([{ txn: "zelle:pd1", amount: 6500, note: memo, via: "zelle" }]); mails.length = 0;   // the "paid" email is not a bank-details email
-  r = await call(ON, "/pay/bank", { email: "pd@usc.edu" });
-  check("already paid: no email", r.data.paid === true && !mails.some(m => m.to === "pd@usc.edu"), JSON.stringify(r.data)); }
+// Mid-term (10 Nov 2026): from 6 weeks before the next term a professor paid for this one is sent the details for that
+// next term instead, whatever day this suite runs on.
+{ const RealDate = Date, off = RealDate.parse("2026-11-10T19:00:00Z") - RealDate.now();
+  class Mid extends RealDate { constructor(...a) { super(...(a.length ? a : [Mid.now()])); } static now() { return RealDate.now() + off; } }
+  globalThis.Date = Mid;
+  try {
+    const tk = (await call(ON, "/login", { email: "pd@usc.edu", password: "profpass7!" })).data.token, memo = (await getc(ON, "/my-sections", { teacher: tk })).data.memo;
+    await notify([{ txn: "zelle:pd1", amount: 6500, note: memo, via: "zelle" }]); mails.length = 0;   // the "paid" email is not a bank-details email
+    r = await call(ON, "/pay/bank", { email: "pd@usc.edu" });
+    check("already paid: no email", r.data.paid === true && !mails.some(m => m.to === "pd@usc.edu"), JSON.stringify(r.data));
+  } finally { globalThis.Date = RealDate; } }
 { const NOB = { ...ON }; delete NOB.BANK_DETAILS; mails.length = 0;
   r = await call(NOB, "/pay/bank", { email: "jo@usc.edu" });
   check("no BANK_DETAILS: payer told details follow + admin emailed", r.data.sent === true && /follow in a separate email/.test(mails.find(m => m.to === "jo@usc.edu")?.text || "") && mails.some(m => m.to === "admin@usc.edu" && /jo@usc\.edu/.test(m.subject)), JSON.stringify(mails.map(m => m.to))); }

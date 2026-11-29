@@ -121,7 +121,9 @@ console.log("B5 paying by Zelle: after the memo is copied the page checks every 
   calls.length = 0; await p.click("#zcopy");
   const code = await p.textContent("#code");
   await new Promise(r => setTimeout(r, 1000));
-  sqlite.prepare("INSERT INTO payments (txn,code,amount,via,payer,note,term,received_at) VALUES ('zelle:x1',?,200,'zelle','','',(SELECT '20263'),?)").run(code, new Date().toISOString());
+  // The term this payment counts for, as the server says today (between terms it is the next one).
+  const term = (await (await onRequest({ request: new Request("https://lockqz.pages.dev/api/pay/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "ed@usc.edu", t: payT(env, "ed@usc.edu") }) }), env })).json()).term;
+  sqlite.prepare("INSERT INTO payments (txn,code,amount,via,payer,note,term,received_at) VALUES ('zelle:x1',?,200,'zelle','','',?,?)").run(code, term, new Date().toISOString());
   const ms = await until(() => shown(p, "done"), 10000);
   check("Zelle matched -> paid shown within 9 s", ms >= 0 && ms < 9000, "ms=" + ms + " calls=" + calls.join(","));
   check("no page errors", errs.length === 0, errs.join(" | ")); await c.close(); }

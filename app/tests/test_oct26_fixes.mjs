@@ -114,16 +114,21 @@ const q1 = await call("/pay/stripe-prof", { method: "card" }, { teacher: PT }), 
 check("professor: second checkout = same URL", q1.status === 200 && q2.data?.url === q1.data?.url && made === n0 + 1, JSON.stringify(q2.data));
 
 console.log("F1f an overpayment is carried to the next term, never lost");
-const cur = one("SELECT term FROM payments LIMIT 1")?.term;   // none yet
-let w1 = await hook(paid(AL, 20000, "pi_al_1")), w2 = await hook(paid(AL, 20000, "pi_al_2"));
-const rows = sqlite.prepare("SELECT txn, term, note FROM payments WHERE code=? ORDER BY received_at, txn").all(AL);
-check("first payment: this term, paid", w1.data?.result?.paid === true && !w1.data.result.carried_from, JSON.stringify(w1.data));
-check("second payment counts for the NEXT term", !!w2.data?.result?.carried_from && w2.data.result.term !== w1.data.result.term && w2.data.result.paid === true, JSON.stringify(w2.data));
-check("... tagged in the note for Admin -> Payments", /\[overpaid \d{5}: counts for \d{5}\]/.test(rows.find(x => x.txn === "stripe:pi_al_2")?.note || ""), JSON.stringify(rows));
-await hook(paid(MEMO, 515000, "pi_prof_1")); const wp = await hook(paid(MEMO, 515000, "pi_prof_2"));
-const until = one("SELECT active_until FROM teachers WHERE email='prof@usc.edu'")?.active_until;
-check("professor paid twice: active through the end of the NEXT term", !!wp.data?.result?.carried_from && until && until > "2027-01-01", `${until} ${JSON.stringify(wp.data)}`);
-void cur;
+// Mid-term (10 Nov 2026), so the second payment is an overpayment: from 6 weeks before a term starts it would count
+// for that term at once instead (test_sweep9), whatever day this suite runs on.
+{ const RealDate = Date, off = RealDate.parse("2026-11-10T19:00:00Z") - RealDate.now();
+  class Mid extends RealDate { constructor(...a) { super(...(a.length ? a : [Mid.now()])); } static now() { return RealDate.now() + off; } }
+  globalThis.Date = Mid;
+  try {
+    const w1 = await hook(paid(AL, 20000, "pi_al_1")), w2 = await hook(paid(AL, 20000, "pi_al_2"));
+    const rows = sqlite.prepare("SELECT txn, term, note FROM payments WHERE code=? ORDER BY received_at, txn").all(AL);
+    check("first payment: this term, paid", w1.data?.result?.paid === true && !w1.data.result.carried_from, JSON.stringify(w1.data));
+    check("second payment counts for the NEXT term", !!w2.data?.result?.carried_from && w2.data.result.term !== w1.data.result.term && w2.data.result.paid === true, JSON.stringify(w2.data));
+    check("... tagged in the note for Admin -> Payments", /\[overpaid \d{5}: counts for \d{5}\]/.test(rows.find(x => x.txn === "stripe:pi_al_2")?.note || ""), JSON.stringify(rows));
+    await hook(paid(MEMO, 515000, "pi_prof_1")); const wp = await hook(paid(MEMO, 515000, "pi_prof_2"));
+    const until = one("SELECT active_until FROM teachers WHERE email='prof@usc.edu'")?.active_until;
+    check("professor paid twice: active through the end of the NEXT term", !!wp.data?.result?.carried_from && until && until > "2027-01-01", `${until} ${JSON.stringify(wp.data)}`);
+  } finally { globalThis.Date = RealDate; } }
 
 console.log("F3 a local unlock the server did not expect is red until Brightspace proves the submission");
 const roster = [{ id: "8001", name: "Pat Prof", email: "p@usc.edu", role: "Instructor" }, ...[0, 1, 2].map(i => ({ id: String(9100 + i), name: "Stu " + i, email: `s${i}@usc.edu`, role: "Student" }))];
