@@ -75,6 +75,14 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.chg.outputs.deploy == 'true'
         with: { node-version: 22 }
+      # The pages, the Sync and the professor extension are tested in a real Chromium (Playwright) here too.
+      - name: Real Chromium for the browser suites
+        if: steps.chg.outputs.deploy == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null && npm install --no-audit --no-fund --silent playwright@1.63.0
+          npx playwright install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
       - name: Run every suite
         if: steps.chg.outputs.deploy == 'true'
         run: |

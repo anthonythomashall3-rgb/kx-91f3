@@ -222,7 +222,7 @@ class _PS: returncode = 0; stdout = "  4242   00:30 /Applications/Firefox.app/Co
 _real_run, _real_apps = A.subprocess.run, A.running_apps
 A.subprocess.run = lambda *a, **k: _PS(); A.running_apps = lambda *a: set()
 ok("end to end: crash-left recovery file -> no quiz tab seen") if not [t for t in A.browser_tabs() if A.is_quiz(t[3])] else bad("stale recovery file produced a quiz tab")
-os.utime(rec, None)   # the running browser just wrote it
+os.utime(rec, (_t.time(), _t.time()))   # the running browser just wrote it
 ok("end to end: live Firefox session -> quiz tab seen") if [t for t in A.browser_tabs() if A.is_quiz(t[3])] else bad("live Firefox quiz not seen")
 A.subprocess.run, A.running_apps = _real_run, _real_apps
 ''')

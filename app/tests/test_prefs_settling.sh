@@ -15,6 +15,8 @@ run() { ( DRYRUN=0; STATE="$TMP/state"; LOCKQZ_AIRPLAY_STATE="$TMP/state/airplay
   _cc_restart() { echo "restart" >> "$TMP/log"; }
   "$@" ); }
 n() { grep -c "^$1" "$TMP/log" 2>/dev/null || true; }
+# A file's time from the same clock as the engine's `date` (libfaketime moves that clock, not the disk's).
+now_t() { touch -t "$(date +%Y%m%d%H%M.%S)" "$1"; }
 echo "S1 first pass of a quiz: the switch is read, saved, turned off"
 echo 1 > "$TMP/val"; : > "$TMP/log"
 run airplay_receiver_off
@@ -23,14 +25,14 @@ echo "S2 the engine's last step restarts the preferences service"
 run prefs_changed; run prefs_flush
 check "restarted once, the time is kept" '[ "$(n "killall cfprefsd")" = 1 ] && [ -f "$TMP/state/prefs.dirty.flushed" ]'
 echo "S3 a pass in the next seconds does not ask the service"
-: > "$TMP/log"; run airplay_receiver_off; rc=$?
+now_t "$TMP/state/prefs.dirty.flushed"; : > "$TMP/log"; run airplay_receiver_off; rc=$?
 check "no read, no write, success" '[ "$rc" = 0 ] && [ "$(n read)" = 0 ] && [ "$(n set)" = 0 ]'
 echo "S4 12 s later the look is back, and a switch turned on again goes off again"
 touch -t "$(date -d '-20 seconds' +%Y%m%d%H%M.%S 2>/dev/null || date -v-20S +%Y%m%d%H%M.%S)" "$TMP/state/prefs.dirty.flushed"
 echo 1 > "$TMP/val"; : > "$TMP/log"; run airplay_receiver_off
 check "read again, set off again, the saved value untouched" '[ "$(n read)" = 1 ] && [ "$(cat "$TMP/val")" = 0 ] && [ "$(grep -c "^stu|" "$TMP/state/airplay.state")" = 1 ] && grep -qx "stu|1" "$TMP/state/airplay.state"'
 echo "S5 another user at the screen is never skipped (nothing recorded for them yet)"
-: > "$TMP/state/prefs.dirty.flushed"; : > "$TMP/log"
+: > "$TMP/state/prefs.dirty.flushed"; now_t "$TMP/state/prefs.dirty.flushed"; : > "$TMP/log"
 ( DRYRUN=0; STATE="$TMP/state"; LOCKQZ_AIRPLAY_STATE="$TMP/state/airplay.state"; export LOCKQZ_PREFS_DIRTY="$TMP/state/prefs.dirty"; source "$APP/mac/extra-block.sh"
   _cc_user() { echo other; }; _cc_exists() { return 0; }; _cc_get() { echo read >> "$TMP/log"; echo 1; }; _cc_set() { echo "set $2" >> "$TMP/log"; }; _cc_restart() { :; }
   airplay_receiver_off )
@@ -56,7 +58,7 @@ check "first pass: 3 process-table looks (names + command lines for the lists, o
 check "the model tools: one pkill holding every pattern, each in its own group" '[ "$(grep -c "^pkill -f -- " "$TMP2/calls")" = 1 ] && grep -qF -- "pkill -f -- (/bin/mlx_lm[._][a-z_]+( |\$))|( -m mlx_lm([. ]|\$))|(/bin/vllm( |\$))|" "$TMP2/calls"'
 check "the combined pattern still matches each tool and nothing else" 'P="$(grep "^pkill -f -- " "$TMP2/calls" | sed "s/^pkill -f -- //")"; echo "/opt/x/bin/mlx_lm.server --port 1" | grep -Eq -- "$P" && echo "python3 -m vllm.entrypoints" | grep -Eq -- "$P" && echo "python -m llama_cpp.server" | grep -Eq -- "$P" && ! echo "/usr/bin/python3 /Library/Application Support/LOCKqz/lockqzd.py" | grep -Eq -- "$P" && ! echo "vim notes.txt" | grep -Eq -- "$P"'
 check "first pass looked at the proxies and left its mark" 'grep -q "^scutil --proxy" "$TMP2/calls" && [ -f "$TMP2/state/extra.applied" ]'
-: > "$TMP2/state/prefs.dirty.flushed"; : > "$TMP2/calls"; xl extra_lock
+: > "$TMP2/state/prefs.dirty.flushed"; now_t "$TMP2/state/prefs.dirty.flushed"; : > "$TMP2/calls"; xl extra_lock
 check "repeat pass right after the restart: no proxy look" '! grep -q "^scutil" "$TMP2/calls"'
 touch -t "$(date -d '-20 seconds' +%Y%m%d%H%M.%S 2>/dev/null || date -v-20S +%Y%m%d%H%M.%S)" "$TMP2/state/prefs.dirty.flushed"; : > "$TMP2/calls"; xl extra_lock
 check "12 s later: the proxy look is back" 'grep -q "^scutil --proxy" "$TMP2/calls"'

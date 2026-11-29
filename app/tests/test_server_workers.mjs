@@ -34,7 +34,7 @@ try {
   console.log("W1 three server processes, one port, one database");
   const out = [];
   child = spawn(process.execPath, ["--no-warnings", join(HERE, "..", "server", "server.mjs")], { stdio: ["ignore", "pipe", "pipe"],
-    env: { PATH: process.env.PATH, WORKERS: "3", PORT: String(port), LOCKQZ_DATA: join(tmp, "data"), TEACHER_KEY: "admin-key-0123456789", REQUIRE_SIGNED: "1", STUDENT_FEE_FROM: "", REQUIRE_GATE: "0", MAIL_USER: "", MAIL_APP_PASSWORD: "" } });
+    env: { PATH: process.env.PATH, ...Object.fromEntries(["LD_PRELOAD", "FAKETIME"].filter(k => process.env[k]).map(k => [k, process.env[k]])), WORKERS: "3", PORT: String(port), LOCKQZ_DATA: join(tmp, "data"), TEACHER_KEY: "admin-key-0123456789", REQUIRE_SIGNED: "1", STUDENT_FEE_FROM: "", REQUIRE_GATE: "0", MAIL_USER: "", MAIL_APP_PASSWORD: "" } });
   child.stdout.on("data", d => out.push(String(d))); child.stderr.on("data", d => out.push(String(d)));
   let up = false; for (let i = 0; i < 100 && !up; i++) { await sleep(150); up = (await req("GET", "/healthz")).status === 200; }
   check("the server answers", up, out.join("").slice(-400));

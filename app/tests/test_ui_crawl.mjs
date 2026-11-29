@@ -31,7 +31,13 @@ const db = { prepare(sql) { const st = sqlite.prepare(sql); let args = [];
     run: async () => ({ meta: { changes: Number(st.run(...args).changes) } }), _run() { st.run(...args); } }; return o; },
   async batch(sts) { for (const s of sts) s._run(); } };
 const mail = [];
-const env = { DB: db, TEACHER_KEY: "admin-key", REQUIRE_SIGNED: "1", ROT_SECRET: "rs", PW_PEPPER: "pp", LIVE_CACHE_MS: "0", PAID_CACHE_MS: "0",
+// The live settings (wrangler.toml [vars]) under the ones each screen below needs, so the pages carry what is live.
+const VARS = {}; { let inVars = false;
+  for (const line of readFileSync(join(CF, "wrangler.toml"), "utf8").split("\n")) {
+    if (/^\[/.test(line)) inVars = /^\[vars\]/.test(line);
+    const m = inVars && line.match(/^([A-Z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/); if (m) VARS[m[1]] = m[2] ?? m[3];
+  } }
+const env = { ...VARS, DB: db, TEACHER_KEY: "admin-key", REQUIRE_SIGNED: "1", ROT_SECRET: "rs", PW_PEPPER: "pp", LIVE_CACHE_MS: "0", PAID_CACHE_MS: "0",
   STUDENT_FEE_FROM: "2026-10-25", STUDENT_FEE: "180", STUDENT_TOTAL: "200", STUDENT_OTHER_TOTAL: "210", STUDENT_VENMO: "1", VENMO_HANDLE: "LOCKqz",
   ZELLE_TO: "(858) 900-4347", PROF_TOTAL: "6500", PROF_ZELLE_TOTAL: "6300", RULES_ON: "1", MAILIN_ON: "1", REQUIRE_GATE: "0",
   PAY_SECRET: "test-pay-secret-0123456789", MAIL_SINK: async m => { mail.push(m); return true; } };

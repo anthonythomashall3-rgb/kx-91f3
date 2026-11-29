@@ -4,7 +4,10 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 FAILED=0
-run(){ echo ""; echo "######## $1 ########"; shift; "$@" || FAILED=1; }
+# Under libfaketime (FAKETIME set: every suite as if on a coming day) only Node and its Chromium take the moved clock whole;
+# the Python and shell suites keep the real monotonic clock (Python's timed waits hang on a shifted one).
+run(){ echo ""; echo "######## $1 ########"; shift
+  if [ -n "${FAKETIME:-}" ] && [ "$1" != node ]; then FAKETIME_DONT_FAKE_MONOTONIC=1 "$@" || FAILED=1; else "$@" || FAILED=1; fi; }
 
 run "1/18  Mac engine (block/unblock against fake hosts)"  bash   test_engine.sh
 run "2/18  API enforcement logic (password gate)"          node   test_api_logic.mjs
