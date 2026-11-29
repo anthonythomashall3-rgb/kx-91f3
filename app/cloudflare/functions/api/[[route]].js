@@ -4396,7 +4396,9 @@ export async function onRequest(context) {
     }
     if (p === "/bs") {
       const cs = (await db.prepare("SELECT ou,name,code,role,synced_at FROM teacher_courses WHERE teacher_id=? AND COALESCE(in_sync,1)<>0 ORDER BY name LIMIT 200").bind(me.id).all()).results;
-      if (!cs.length) return json({ courses: [] });
+      // No classes yet (a new professor's first page): the same settings as the full answer, so the dashboard's
+      // steps say what is true (exam day, what students can use) before the first sync.
+      if (!cs.length) return json({ mail_on: mailOn(env), auto_gate: gateRequired(), remind_3h: remind3h(env), rules_on: rulesOn(env), courses: [] });
       // Passwords, protection state, class lists and who-installed are shown ONLY for courses the
       // caller INSTRUCTS (trusted roster). A seed row (e.g. a student who synced the course first)
       // lists the course and its quizzes, never a class list (H4, FERPA) or a password.

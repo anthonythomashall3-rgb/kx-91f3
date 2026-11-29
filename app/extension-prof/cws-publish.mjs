@@ -25,7 +25,15 @@ const NAME = `publishers/${PUB}/items/${ITEM}`, BASE = "https://chromewebstore.g
 // The version in this package is already in the store (published or in review): nothing to send.
 { const here = dirname(fileURLToPath(import.meta.url)), ver = JSON.parse(readFileSync(join(here, "manifest.json"), "utf8")).version;
   const st = await (await fetch(`${BASE}/v2/${NAME}:fetchStatus`, { headers: H })).json();
-  if (JSON.stringify(st).includes(`"crxVersion":"${ver}"`)) { console.log(`CWS: version ${ver} is already in the store.`); process.exit(0); } }
+  if (JSON.stringify(st).includes(`"crxVersion":"${ver}"`)) { console.log(`CWS: version ${ver} is already in the store.`); process.exit(0); }
+  // An older version still waiting for review: this one carries everything it has, so its review is cancelled and
+  // this version goes in instead (the store reviews one submission at a time; Google's advice for a newer build).
+  const sub = st.submittedItemRevisionStatus;
+  if (sub && sub.state === "PENDING_REVIEW") {
+    const old = ((sub.distributionChannels || [])[0] || {}).crxVersion || "an older version";
+    const c = await fetch(`${BASE}/v2/${NAME}:cancelSubmission`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: "{}" });
+    console.log(`CWS: ${old} was waiting for review; review cancelled so ${ver} replaces it:`, c.status, (await c.text()).slice(0, 300));
+  } }
 
 let up = await (await fetch(`${BASE}/upload/v2/${NAME}:upload`, { method: "POST", headers: { ...H, "Content-Type": "application/zip" }, body: readFileSync(ZIP) })).json();
 console.log("CWS upload:", JSON.stringify(up));

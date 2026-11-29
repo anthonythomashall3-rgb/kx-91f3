@@ -81,6 +81,7 @@ run "Exam rules on the Mac and Linux: this exam's lists, browser policy, engines
 run "Sweep 40: AI inside open apps cut where it has its own address; rows whose AI cannot be turned off start blocked; a class turned off lets go of its past exams; rules with every heartbeat" node --no-warnings test_sweep40.mjs
 run "Sweep 40 (apps): Notes only opens a notebook on this computer and an open row's sign-in pages; never blocks the quiz's own site; rules changed during the exam reach it" python3 test_sweep40.py
 run "Sweep 41 (server, dashboard): an exam with the professor's own Brightspace password is protected like any other; his password saved and put back" node --no-warnings test_sweep41.mjs
+run "Professor how-to: once, each exam, exam day - on the dashboard and on Brightspace's quiz pages, true for the live settings and checked against what LOCKqz does" node --no-warnings test_prof_howto.mjs
 run "Sign-in note: while LOCKqz syncs with Brightspace (dashboard, extension popup, first-visit card), the professor is told to be signed in to Brightspace; the store packages carry it" node --no-warnings test_signin_note.mjs
 run "Sweep 41: browsers without LOCKqz policies closed by the helper and engines themselves; a stopped or unloaded agent brought back and reported; unanswered unlocks stay held; scheduled checks kept on; no release held by a retired Intel Mac image" python3 test_sweep41.py
 run "26 Oct fixes: one Stripe checkout per code, overpayments carried, unexpected local unlocks red, course password retired" node --no-warnings test_oct26_fixes.mjs

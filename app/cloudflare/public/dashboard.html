@@ -524,7 +524,7 @@ function route(){
   if(v==="class" && a) return app.innerHTML = viewClass(a);
   if(v==="live" && a) { app.innerHTML = viewLive(a); loadLive(a); liveTimer = setInterval(()=>{ if(shown()) loadLive(a); }, 10000); return; }
   if(v==="connect") return app.innerHTML = viewConnect();
-  if(v==="welcome") return app.innerHTML = viewWelcome();
+  if(v==="welcome") return app.innerHTML = viewWelcome(true);
   if(v==="" && !welcomed() && !ME.admin) return app.innerHTML = viewWelcome();   // the first screen after sign-up
   if(v==="activity") { app.innerHTML = viewActivity(); loadSessions(); return; }
   if(v==="admin" && ME.admin) { app.innerHTML = viewAdmin(); loadTeachers(); loadInvites(); loadPayments(); loadResets(); return; }
@@ -980,17 +980,28 @@ const welcomed = () => { try { return !!localStorage.getItem(WELKEY()); } catch 
 function lqWel(m){ lqWelcome(m.email); const d = m.forever && document.querySelector(".lqwel"); if (!d) return;
   d.querySelector("h2").textContent = "Welcome to LOCKqz!"; d.querySelector("p").textContent = "LOCKqz is free for you, forever."; if (typeof lqBrand === "function") lqBrand(d); }
 function welcomeDone(){ try { localStorage.setItem(WELKEY(), "1"); } catch (e) {} nav(""); route(); if (ME && ME.trial && typeof lqWelcome === "function") lqWel(ME); }
-function viewWelcome(){
-  return `<section class="card wel" aria-label="Welcome" style="display:flex;flex-direction:column;gap:18px;max-width:560px;margin-left:auto;margin-right:auto">
-    <div><h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-.015em">Welcome to LOCKqz</h1>
+// Everything a professor does, in order (owner, 29 Nov 2026: professors must know exactly how to use LOCKqz).
+// Once a term, then each exam, then exam day. The same steps are on Brightspace's quiz pages (the extension).
+function viewWelcome(menu){
+  const B = BROWSER_NAME, hd = t => `<h2 style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b6861">${t}</h2>`;
+  const ol = "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px";
+  return `<section class="card wel" aria-label="How LOCKqz works" style="display:flex;flex-direction:column;gap:20px;max-width:560px;margin-left:auto;margin-right:auto">
+    <div><h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-.015em">${menu ? "How LOCKqz works" : "Welcome to LOCKqz"}</h1>
     <p class="sub" style="margin:6px 0 0">Blocks AI on students' computers during your Brightspace exams.</p></div>
-    <ol class="wsteps" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:12px">
-      <li><b>Add LOCKqz to ${BROWSER_NAME}.</b></li>
-      <li><b>Open Brightspace in ${BROWSER_NAME} and sign in.</b></li>
-      <li><b>Email your students.</b></li>
-    </ol>
     ${BROWSER === "other" ? `<div class="note warn" style="margin:0"><span>${OTHER_TXT()}</span></div>` : ""}
-    ${GATE() ? `<div class="note warn" style="margin:0"><span><b>Exam day:</b> keep ${BROWSER_NAME} open and signed in to Brightspace until the exam ends.</span></div>` : ""}
+    <div>${hd("Once")}<ol class="wsteps" style="${ol}">
+      <li><b>Add LOCKqz to ${B}.</b></li>
+      <li><b>Open Brightspace in ${B} and sign in.</b> Your classes appear here.</li>
+      <li><b>Email your students.</b> They install LOCKqz once.</li>
+    </ol></div>
+    <div>${hd("Each exam")}<ol class="wsteps" style="${ol}">
+      <li><b>Make the quiz in Brightspace, in ${B}. Click Save.</b></li>
+      <li><b>That's it.</b> LOCKqz protects it within a minute. The class page says Protected.</li>
+    </ol>
+    <p class="muted" style="margin:10px 0 0">No password needed. Don't give students one: LOCKqz enters its own.</p>
+    <p class="muted" style="margin:6px 0 0">Optional, on the class page: ${BS.rules_on ? "choose what students can use, or " : ""}switch an exam off to allow AI.</p></div>
+    <div>${hd("Exam day")}<p style="margin:0">${GATE() ? `Keep ${B} open and signed in to Brightspace until the exam ends.` : "Nothing to do. Students click Start Quiz. AI stays off until they submit."}</p>
+    <p class="muted" style="margin:6px 0 0">Students without LOCKqz can't open the exam. Before it, check they say Ready on the class page.</p></div>
     <div><button class="btn prime" onclick="welcomeDone()">Got it</button></div>
   </section>`;
 }

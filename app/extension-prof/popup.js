@@ -38,6 +38,7 @@
     } catch {}
   }
   $("dash").onclick = () => { api.tabs.create({ url: base() + "/" }); window.close(); };
+  $("howto").onclick = e => { e.preventDefault(); api.tabs.create({ url: base() + "/#welcome" }); window.close(); };   // the dashboard's How LOCKqz works
   $("sync").onclick = async () => {
     $("sync").disabled = true; $("sync").textContent = "Syncing\u2026"; $("signnote").hidden = !!st.signin;   // while it syncs: it needs the sign-in
     try { await api.runtime.sendMessage({ t: "sync" }); } catch {}

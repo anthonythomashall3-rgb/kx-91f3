@@ -12,6 +12,8 @@
 //   E8 another school's Brightspace: the professor connects its address in the popup; the extension syncs there
 //   E9 an exam's switch on the class page goes into Brightspace in seconds through the extension (the Sync's quick
 //      first step, before its full read): "Saving…", then the new state; never "Waiting for Brightspace"
+//   E10 Brightspace's quiz pages show how to make an exam with LOCKqz (open, then a small button once closed;
+//      "This exam is protected" on a protected exam's page; never on other pages); the popup opens the steps
 // Original header of the test this one is built from:
 // The dashboard's "Sync now" button, end to end in a REAL Chromium: the real dashboard page and the real
 // sync.js, served at their real addresses (prof.lockqz.pages.dev, brightspace.usc.edu) by request
@@ -344,6 +346,51 @@ check("back to USC", await waitFor(async () => (await pop.textContent("#schname"
 check("the school's script is gone", await waitFor(async () => await sw.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length) === 0));
 check("a web page cannot set the school", await dash.evaluate(() => new Promise(r => { try { chrome.runtime.sendMessage({ t: "school", school: "https://evil.example" }, () => r(true)); } catch { r(true); } setTimeout(() => r(true), 500); })) && (await store("school")).school == null);
 await pop.close();
+
+console.log("E10 Brightspace's quiz pages show how to make an exam with LOCKqz; the popup opens the dashboard's steps");
+{
+  await sw.evaluate(() => chrome.storage.local.remove("howto"));
+  if (!((await store("schedule")).schedule || []).some(q => String(q.qi) === "111")) { await dash.click("button:has-text('Sync now')").catch(() => {}); await waitFor(async () => ((await store("schedule")).schedule || []).some(q => String(q.qi) === "111"), 40000); }
+  const hp = await context.newPage();
+  const helpTxt = () => hp.evaluate(() => { const h = document.getElementById("lqz-help"); return h ? h.innerText.replace(/\s+/g, " ").trim() : ""; });
+  await hp.goto("https://brightspace.usc.edu/d2l/lms/quizzing/admin/quizzes_manage.d2l?ou=" + OU);
+  check("the quiz list shows the steps, open", await waitFor(async () => /Each exam/.test(await helpTxt()), 15000), await helpTxt());
+  let t = await helpTxt();
+  check("... make the quiz as usual, click Save; LOCKqz protects it within a minute; no password", /Make the quiz as usual\. Click Save\. LOCKqz protects it within a minute\. No password needed\./.test(t), t);
+  check("... what students can use and switching an exam off are on the dashboard", /Optional, on your dashboard: choose what students can use, or switch an exam off to allow AI\./.test(t), t);
+  check("... exam day under the gate (this test runs with it on): keep this browser open", /Exam day: keep this browser open on Brightspace until the exam ends\./.test(t), t);
+  check("... no exam named on the list page", !/This exam is protected/.test(t), t);
+  const links = await hp.evaluate(() => [...document.querySelectorAll("#lqz-help a")].map(a => a.href + " " + a.textContent));
+  check("... Open dashboard, and All steps (the dashboard's How LOCKqz works)", links.join("|") === "https://professor.lockqz.com/ Open dashboard|https://professor.lockqz.com/#welcome All steps", links.join("|"));
+  check("... at the bottom right, above Brightspace's page", await hp.evaluate(() => { const r = document.getElementById("lqz-help").getBoundingClientRect(); return r.right > innerWidth - 40 && r.bottom > innerHeight - 40 && r.width <= 340; }));
+  await sw.evaluate(() => chrome.storage.local.set({ autoGate: false }));
+  check("one password per exam (no gate): exam day is nothing to do, at once", await waitFor(async () => /Exam day: nothing to do\. Students click Start Quiz\./.test(await helpTxt()), 5000), await helpTxt());
+  await hp.goto("https://brightspace.usc.edu/d2l/lms/quizzing/admin/modify/quiz_newedit_properties.d2l?ou=" + OU + "&qi=111");
+  check("the page of an exam LOCKqz protects says so", await waitFor(async () => /This exam is protected\./.test(await helpTxt()), 15000), await helpTxt());
+  await hp.goto("https://brightspace.usc.edu/d2l/lms/quizzing/admin/modify/quiz_newedit_properties.d2l?ou=" + OU + "&qi=4242");
+  check("a quiz LOCKqz does not hold: the steps, no such line", await waitFor(async () => /Each exam/.test(await helpTxt()), 15000) && !/This exam is protected/.test(await helpTxt()), await helpTxt());
+  await hp.click("#lqz-help-x");
+  check("closed: a small 'LOCKqz: how it works' button stays", await waitFor(async () => (await helpTxt()) === "LOCKqz: how it works", 3000), await helpTxt());
+  check("... remembered", (await store("howto")).howto === "min");
+  await hp.goto("https://brightspace.usc.edu/d2l/lms/quizzing/admin/quizzes_manage.d2l?ou=" + OU);
+  check("the next quiz page starts with the small button", await waitFor(async () => (await helpTxt()) === "LOCKqz: how it works", 15000), await helpTxt());
+  await hp.click("#lqz-help-open");
+  check("the button opens the steps again", await waitFor(async () => /Each exam/.test(await helpTxt()), 3000), await helpTxt());
+  await hp.goto("https://brightspace.usc.edu/d2l/home"); await hp.waitForTimeout(2500);
+  check("not on an ordinary Brightspace page", !(await hp.$("#lqz-help")));
+  await hp.goto("https://brightspace.usc.edu/d2l/lms/quizzing/admin/mark/quiz_mark_users.d2l?ou=" + OU + "&qi=111"); await hp.waitForTimeout(2500);
+  check("not on the grading pages", !(await hp.$("#lqz-help")));
+  await hp.close();
+  const pop2 = await context.newPage(); await pop2.goto(`chrome-extension://${extId}/popup.html`);
+  const opened = context.waitForEvent("page", { timeout: 10000 }).catch(() => null);
+  await pop2.click("#howto");
+  const np = await opened;
+  if (np) await np.waitForLoadState().catch(() => {});
+  check("the popup's How LOCKqz works opens the dashboard at #welcome", !!np && np.url() === "https://professor.lockqz.com/#welcome", np && np.url());
+  check("... which shows How LOCKqz works", !!np && await waitFor(async () => /How LOCKqz works/.test(await np.innerText("body").catch(() => "")), 15000));
+  if (np) await np.close();
+  await pop2.close().catch(() => {});
+}
 
 await context.close(); server.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

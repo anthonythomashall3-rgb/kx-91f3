@@ -8,7 +8,9 @@
 // (2) on the quiz edit / restrictions / special-access pages of an exam LOCKqz protects, the password
 // LOCKqz shows one notice (nothing is disabled: special access / extra time must keep working);
 // (3) on the quiz pages, exams that carry the professor's own password (LOCKqz leaves those alone): one
-// notice with one button, "Protect with LOCKqz".
+// notice with one button, "Protect with LOCKqz";
+// (4) on the quiz pages (quiz list, new quiz, quiz editor; not grading): how to make an exam with LOCKqz, a
+// small card at the bottom right; closed once, it stays a small "How it works" button there.
 (() => {
   if (window.top !== window) return;
   const api = globalThis.browser ?? chrome;
@@ -46,7 +48,7 @@
     const d = card.querySelector("#lqz-first-dash"); if (d) d.onclick = e => { e.preventDefault(); window.open(dashUrl(), "_blank"); hideCard(); };
     clearTimeout(cardTimer); if (ms) cardTimer = setTimeout(hideCard, ms);
   }
-  function hideCard() { clearTimeout(cardTimer); if (card) card.remove(); card = null; }
+  function hideCard() { clearTimeout(cardTimer); const was = !!card; if (card) card.remove(); card = null; if (was) drawHelp(); }
   let firstWaiting = false;
   const doneCard = n => showCard(`Done${n ? ` \u2014 ${n} class${n === 1 ? "" : "es"} synced` : " \u2014 your classes are synced"}. <a id="lqz-first-dash" href="${dashUrl()}" style="color:${RED};font-weight:700;white-space:nowrap">Open dashboard</a>`, 12000);
 
@@ -58,6 +60,7 @@
       else doneCard(0);
     }
     if (r.run) inject(r, !!r.force, r.role === "gate");
+    drawHelp();
   }).catch(() => {});
   // Status from sync.js (it posts to this page when loaded by the extension) -> the extension.
   window.addEventListener("message", e => {
@@ -168,4 +171,39 @@
   }
   // After this page's own sync has told the extension what it found, and whenever that changes.
   if (QADMIN) { try { api.storage.onChanged.addListener((ch, area) => { if (area === "local" && (ch.own || ch.ownNo)) maybeOwn(); }); } catch {} setTimeout(maybeOwn, 1500); }
+
+  // ---- (4) how to make an exam with LOCKqz, on the quiz pages (owner, 29 Nov 2026) ----
+  // The steps of the dashboard's "How LOCKqz works" that matter while making a quiz. Open until the professor
+  // closes it once (storage "howto"); after that a small button opens it again. On the page of an exam LOCKqz
+  // protects (the last sync's list) it says so, and it updates when a sync changes that list.
+  const HELPQ = QUIZ && !/\/d2l\/lms\/quizzing\/admin\/mark\//i.test(location.pathname);   // not the grading pages
+  let help = null;
+  async function drawHelp(open) {
+    if (!HELPQ || !me || me.role !== "browse" || card) return;   // the first-visit card goes first
+    let st = {}; try { st = await api.storage.local.get(["howto", "autoGate", "schedule"]); } catch {}
+    if (card) return;
+    help = help || document.getElementById("lqz-help");
+    if (open === undefined) open = help ? help.dataset.open === "1" : st.howto !== "min";
+    if (!help) { help = document.createElement("div"); help.id = "lqz-help"; help.setAttribute("role", "region"); help.setAttribute("aria-label", "LOCKqz: how it works"); (document.body || document.documentElement).appendChild(help); }
+    help.dataset.open = open ? "1" : "0";
+    const pos = "position:fixed;right:18px;bottom:18px;z-index:2147483645;font:14px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;text-align:left";
+    if (!open) {
+      help.style.cssText = pos;
+      help.innerHTML = `<button type="button" id="lqz-help-open" style="display:flex;align-items:center;gap:6px;border:0;border-radius:999px;background:${RED};color:#fff;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.22)">${SHIELD("#fff", 16)}LOCKqz: how it works</button>`;
+      help.querySelector("#lqz-help-open").onclick = () => drawHelp(true);
+      return;
+    }
+    const qi = qiHere(), prot = !!qi && (st.schedule || []).some(q => q && String(q.qi) === String(qi)), dash = esc(dashUrl());
+    const day = st.autoGate ? "keep this browser open on Brightspace until the exam ends." : "nothing to do. Students click Start Quiz.";
+    help.style.cssText = pos + ";width:320px;max-width:calc(100vw - 36px);box-sizing:border-box;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.28)";
+    help.innerHTML = `<div style="background:${RED};color:#fff;padding:10px 14px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px">${SHIELD("#fff", 18)}LOCKqz<button type="button" id="lqz-help-x" aria-label="Close" style="margin-left:auto;border:0;background:none;color:#fff;font:inherit;font-weight:400;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">&#10005;</button></div>` +
+      `<div style="padding:12px 14px">` +
+      (prot ? `<div id="lqz-help-prot" style="color:#1a7f37;font-weight:700;margin-bottom:8px">&#10003; This exam is protected.</div>` : "") +
+      `<b>Each exam</b><ol style="margin:4px 0 8px;padding-left:20px"><li>Make the quiz as usual. Click <b>Save</b>.</li><li>LOCKqz protects it within a minute. No password needed.</li></ol>` +
+      `<div style="color:#5c5952;font-size:13px">Optional, on your dashboard: choose what students can use, or switch an exam off to allow AI.</div>` +
+      `<div style="margin-top:8px"><b>Exam day:</b> ${day}</div>` +
+      `<div style="margin-top:10px;display:flex;gap:16px"><a href="${dash}" target="_blank" rel="noopener" style="color:${RED};font-weight:700">Open dashboard</a><a href="${dash}#welcome" target="_blank" rel="noopener" style="color:${RED};font-weight:700">All steps</a></div></div>`;
+    help.querySelector("#lqz-help-x").onclick = () => { try { api.storage.local.set({ howto: "min" }); } catch {} drawHelp(false); };
+  }
+  if (HELPQ) { try { api.storage.onChanged.addListener((ch, area) => { if (area === "local" && help && help.dataset.open === "1" && (ch.schedule || ch.autoGate)) drawHelp(true); }); } catch {} }
 })();
