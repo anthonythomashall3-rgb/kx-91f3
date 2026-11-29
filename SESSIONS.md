@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-11-29 09:40 ET — 01UUDg7bAp: bug sweep 42 (whole program: server [[route]].js, wrangler.toml, public pages, sync.js, extension-prof, apps mac/windows/linux, tests, workflows). Will edit only where a bug is found; check here before touching the same files.
 
 ## Recently finished
 - 2026-11-29 08:25 ET — 01UUDg7bfP: while LOCKqz syncs with Brightspace it says the professor must be signed in to Brightspace (server 14d510a, Release 46265315642 green, live; professor extension 1.0.18 sent to the Chrome Web Store, Firefox signed 7d64a24). Dashboard: under "Syncing with Brightspace" on Home and the connection page, "You need to be signed in to Brightspace in <browser> for LOCKqz to sync."; the class page shows the same line while a change goes in; the first sync (no classes yet) too. Extension popup: the note while Sync now runs (not twice beside "Sign in to Brightspace to sync"); the first visit's card carries it. test_signin_note.mjs (21), test_dashboard_sync_now N (real Chromium). No files held.
