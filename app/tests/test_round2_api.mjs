@@ -119,6 +119,18 @@ console.log("R1 (I-B1) an invited professor whose course nobody seeded verifies 
   const TA = await invited("ta@usc.edu");
   await call("/sync", { whoami: { id: "7401" }, courses: [{ ou: "740", name: "W", lis_roles: ["urn:lti:role:ims/lis/Instructor/TeachingAssistant"], classlist: [{ id: "7401", name: "Ta", email: "ta@usc.edu", role: "Teaching Assistant" }], quizzes: [] }] }, { teacher: TA });
   check("C4: a TeachingAssistant LIS role never makes an instructor", (await call("/me", null, { teacher: TA, get: true })).data?.verified === false);
+  const TA2 = await invited("ta2@usc.edu");
+  await call("/sync", { whoami: { id: "7601" }, courses: [{ ou: "760", name: "U", lis_roles: ["urn:lti:role:ims/lis/Instructor/TeachingAssistant", "urn:lti:instrole:ims/lis/Instructor", "http://purl.imsglobal.org/vocab/lis/v2/institution/person#Instructor"], classlist: [{ id: "7601", name: "Ta Two", email: "ta2@usc.edu", role: "Teaching Assistant" }], quizzes: [] }] }, { teacher: TA2 });
+  check("C4: a TA who is an instructor somewhere else in the school (institution-wide LIS role) is not this class's instructor (sweep 44)",
+    (await call("/me", null, { teacher: TA2, get: true })).data?.verified === false && one("SELECT role FROM roster WHERE ou='760' AND user_id='7601'")?.role === "Teaching Assistant", JSON.stringify(one("SELECT role FROM roster WHERE ou='760' AND user_id='7601'")));
+  // A Brightspace can give a teaching assistant an Instructor LIS role: the class list's own role name, Teaching Assistant, decides.
+  const TA3 = await invited("ta3@usc.edu");
+  await call("/sync", { whoami: { id: "7651" }, courses: [{ ou: "765", name: "S", lis_roles: ["urn:lti:role:ims/lis/Instructor"], classlist: [{ id: "7651", name: "Ta Three", email: "ta3@usc.edu", role: "Teaching Assistant" }, { id: "7652", name: "Cb", email: "cb@usc.edu", role: "Course Builder" }], quizzes: [] }] }, { teacher: TA3 });
+  check("C4: a teaching assistant whose LIS role says Instructor stays a teaching assistant, never verified as the professor (sweep 44)",
+    (await call("/me", null, { teacher: TA3, get: true })).data?.verified === false && one("SELECT role FROM roster WHERE ou='765' AND user_id='7651'")?.role === "Teaching Assistant", JSON.stringify(one("SELECT role FROM roster WHERE ou='765' AND user_id='7651'")));
+  const L2 = await invited("lect2@usc.edu");
+  await call("/sync", { whoami: { id: "7701" }, courses: [{ ou: "770", name: "T", lis_roles: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"], classlist: [{ id: "7701", name: "Lec Two", email: "lect2@usc.edu", role: "Course Coordinator" }], quizzes: [] }] }, { teacher: L2 });
+  check("C4: the LIS v2 (LTI 1.3) course Instructor role counts too", (await call("/me", null, { teacher: L2, get: true })).data?.verified === true);
   const LE = await invited("lecturer@usc.edu");
   await call("/sync", { whoami: { id: "7501" }, courses: [{ ou: "750", name: "V", classlist: [{ id: "7501", name: "Le", email: "lecturer@usc.edu", role: "Lecturer" }], quizzes: [] }] }, { teacher: LE });
   check("C4: role name 'Lecturer' counts as instructor", (await call("/me", null, { teacher: LE, get: true })).data?.verified === true);

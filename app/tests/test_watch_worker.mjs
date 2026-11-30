@@ -114,8 +114,10 @@ check("... next look: told", rm.told === true && mails.length === n0 + 1);
 check("a broken RENEW tells nothing and breaks nothing", dueRenewals({ RENEW: "{oops" }).length === 0 && dueRenewals({ RENEW: '[["2027-13", "x"], ["2027-01-01"], 5]' }, at("2026-12-31")).length === 0 && dueRenewals({}).length === 0);
 const tomlR = readFileSync(join(W, "wrangler.toml"), "utf8"), mR = tomlR.match(/^RENEW = '(.*)'$/m);
 let live = null; try { live = JSON.parse(mR[1]); } catch {}
-check("the live list: the Store secret, lockqz.com and the Apple membership, each a real date with what to do", Array.isArray(live) && live.length === 3 && live.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && !isNaN(Date.parse(x[0])) && x[1].length > 40)
-  && /lockqz\.com/.test(live[1][1]) && /Apple Developer/.test(live[2][1]) && /STORE_CLIENT_SECRET/.test(live[0][1]), mR && mR[1].slice(0, 200));
+check("the live list: the Store secret, lockqz.com, the Apple membership and the Mac installer's certificate, each a real date with what to do", Array.isArray(live) && live.length === 4 && live.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x[0]) && !isNaN(Date.parse(x[0])) && x[1].length > 40)
+  && /lockqz\.com/.test(live[1][1]) && /Apple Developer/.test(live[2][1]) && /STORE_CLIENT_SECRET/.test(live[0][1])
+  && live[3][0] === "2027-12-10" && /Developer ID Installer/.test(live[3][1]) && /MAC_SIGNING|MAC_INSTALLER_P12/.test(live[3][1])
+  && live.every((x, i) => !i || x[0] > live[i - 1][0]), mR && mR[1].slice(0, 200));
 let ran2 = []; await worker.scheduled({}, mk({ RENEW }), { waitUntil(p) { ran2.push(p); } }); await Promise.all(ran2);
 check("the clock runs both the look and the renewals", ran2.length === 2);
 

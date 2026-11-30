@@ -3,7 +3,8 @@
 //      by what those tools write into the exam's name in Brightspace; ordinary names are not
 //   X2 the Sync never takes such an exam: no LOCKqz password on a LockDown Browser exam, none on a Proctorio exam that
 //      carries Proctorio's own password (nothing saved, nothing replaced); one the Sync found Honorlock in by its
-//      description is not taken either (the professor may still switch that one on)
+//      description is not taken either, and cannot be switched on (sweep 44: the dashboard and the Sync panel both list it
+//      as "Uses Honorlock")
 //   X3 an exam LOCKqz held whose name now says LockDown Browser is let go at the next Sync: its password comes off
 //      (pending clear, with the professor's saved setting), it is not protected again, the answer says so
 //   X4 /protect refuses to switch such an exam on (and still switches it off); /sync-state never hands one out
@@ -76,9 +77,9 @@ check("the exam the Sync found Honorlock in (description) is not", !prot.include
 await api("/sync-result", { results: prot.map(qi => ({ ou: OU, qi, status: "set" })) }, SK);
 base = base.map(q => prot.includes(q.qi) ? { ...q, has_password: true, lq_password: true } : q);   // what Brightspace shows from now on
 r = await api("/protect", { ou: OU, qi: "5", on: true }, PT);
-check("... but the professor may switch that one on himself (its name says nothing)", r.status === 200 && r.data.on === true && held("5"), JSON.stringify(r.data));
+check("... and switching that one on is refused too, naming the tool the Sync read in its description (sweep 44)", r.status === 409 && r.data.tool === "Honorlock" && !held("5"), JSON.stringify(r.data));
 r = await sync(base);
-check("and the next Sync keeps it (only the name lets go)", held("5") && !(r.data.clear || []).some(x => String(x.qi) === "5"), JSON.stringify(r.data.clear));
+check("and the next Sync leaves it alone", !held("5") && !(r.data.protect || []).some(x => String(x.qi) === "5") && !(r.data.clear || []).some(x => String(x.qi) === "5"), JSON.stringify(r.data));
 
 console.log("X3 an exam LOCKqz held whose name now says LockDown Browser is let go");
 sqlite.prepare("UPDATE bs_quizzes SET orig=? WHERE ou=? AND qi='6'").run(JSON.stringify({ pw: null }), OU);
@@ -110,13 +111,13 @@ check("/sync-state hands out the ordinary exam waiting for its password, never t
 console.log("X5 /bs, the dashboard and sync.js");
 let bs = (await api("/bs", undefined, PT)).data;
 const qOf = qi => bs.courses[0].quizzes.find(q => String(q.qi) === qi);
-check("/bs names the tool of each such exam, and no tool for an ordinary one", qOf("2").tool === "Respondus LockDown Browser" && qOf("3").tool === "Proctorio" && qOf("1").tool === null, JSON.stringify([qOf("2").tool, qOf("3").tool, qOf("1").tool]));
+check("/bs names the tool of each such exam (by its name, or by its description: Honorlock), and no tool for an ordinary one", qOf("2").tool === "Respondus LockDown Browser" && qOf("3").tool === "Proctorio" && qOf("5").tool === "Honorlock" && qOf("1").tool === null, JSON.stringify([qOf("2").tool, qOf("3").tool, qOf("5").tool, qOf("1").tool]));
 const DASH = readFileSync(join(CF, "public", "dashboard.html"), "utf8");
 const grab = (from, to) => DASH.slice(DASH.indexOf(from), DASH.indexOf(to, DASH.indexOf(from)));
 const cur = new Function("ended", grab("const toolOf =", "\nconst pend") + "\n; return [toolOf, current];");
 const [toolOf, current] = cur(() => false);
 const listed = current(bs.courses[0]).map(q => String(q.qi));
-check("the dashboard's exams LOCKqz protects leave the tool exams out (so the class switch sends nothing for them)", !listed.includes("2") && !listed.includes("3") && listed.includes("1") && toolOf(qOf("2")) === "Respondus LockDown Browser", JSON.stringify(listed));
+check("the dashboard's exams LOCKqz protects leave the tool exams out (so the class switch sends nothing for them)", !listed.includes("2") && !listed.includes("3") && !listed.includes("5") && listed.includes("1") && toolOf(qOf("2")) === "Respondus LockDown Browser", JSON.stringify(listed));
 check("the class page lists them as \"Uses <tool>\" with the reason on hover, and no switch", /const toolRow = q => `<li class="ex">/.test(DASH) && /Uses \$\{esc\(toolOf\(q\)\.replace\(\/\^Respondus \/, ""\)\)\}/.test(DASH) && !/toolRow[^\n]*class="sw"/.test(DASH) && /s\.cur\.map\(row\)\.join\(""\) \+ tools\.map\(toolRow\)/.test(DASH));
 const SYNC = readFileSync(join(CF, "public", "sync.js"), "utf8");
 const sfn = new Function(SYNC.slice(SYNC.indexOf("    var TOOLS = "), SYNC.indexOf("    var toolOfQuiz")) + SYNC.slice(SYNC.indexOf("    var toolOfQuiz"), SYNC.indexOf("return /honorlock/i.test(d)")) + 'return /honorlock/i.test(d) ? "Honorlock" : /proctorio/i.test(d) ? "Proctorio" : undefined; }; return toolOfQuiz;')();

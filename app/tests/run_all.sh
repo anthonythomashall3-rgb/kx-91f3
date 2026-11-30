@@ -92,6 +92,7 @@ run "Sweep 42 (apps): the Mac agent is LOCKqz's own program file (a copy elsewhe
 run "Every screen in real Chromium (dashboard for a professor, an unpaid professor and the admin; the student pages on Mac, Windows, Linux, a phone): no script error, no undefined / NaN / null on screen" node --no-warnings test_ui_crawl.mjs
 run "Every form in real Chromium: sign-up, sign-in, forgot password, change password, support, the pay page (prices and order from wrangler.toml)" node --no-warnings test_ui_flows.mjs
 run "Sweep 43: USC's terms through Summer 2029 on their weekdays; the pay page's dates across 2027-2029 and on a leap day" node --no-warnings test_sweep43.mjs
+run "Sweep 44: an exam another tool runs (Honorlock: by what it writes into the exam's description) is let go and never written over; the dashboard and the Sync panel list the same exams; class lists sorted with one collator" node --no-warnings test_sweep44.mjs
 run "26 Oct fixes: one Stripe checkout per code, overpayments carried, unexpected local unlocks red, course password retired" node --no-warnings test_oct26_fixes.mjs
 run "Helper hardening: fast user switching, per-user tokens, Windows monotonic cap, local-model apps" bash test_helper_hardening.sh
 run "Scale guard: no API query reads a whole big table (every statement planned against the real schema)" node --no-warnings test_scale_indexes.mjs
