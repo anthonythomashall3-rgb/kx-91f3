@@ -79,6 +79,31 @@ function Diag-Focus([string]$proc) {
     }
   } catch { Write-Host "  [focus] diagnostics failed: $_" }
 }
+function Diag-Move {
+  # When a search was not sent on: each condition of the agent's move, as it stands now, and its steps one by one.
+  try {
+    foreach ($w in $Root.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+      if ($BrowserClasses -notcontains $w.Current.ClassName) { continue }
+      $e = $w.FindFirst($TS::Descendants, $script:AddressBar)
+      if (-not $e) { Write-Host ("  [move] window '{0}' class {1}: no address bar found" -f $w.Current.Name, $w.Current.ClassName); continue }
+      $vp = $null; [void]$e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)
+      $url = if ($vp) { [string]$vp.Current.Value } else { "" }
+      $f = [System.Windows.Automation.AutomationElement]::FocusedElement
+      $top = $f; $walk = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+      for ($i = 0; $top -and ($i -lt 60); $i++) { $up = $walk.GetParent($top); if ((-not $up) -or [System.Windows.Automation.Automation]::Compare($up, $Root)) { break }; $top = $up }
+      $ro = if ($vp) { [string]$vp.Current.IsReadOnly } else { "no value pattern" }
+      Write-Host ("  [move] window '{0}' class {1}: bar '{2}'; sent on to '{3}'; Is-Foreground: {4}; bar holds the focus: {5}; read-only: {6}" -f $w.Current.Name, $w.Current.ClassName, $url, (Rewrite-Search $url), (Is-Foreground $w), $e.Current.HasKeyboardFocus, $ro)
+      $fd = if ($f) { "{0} '{1}' class '{2}'" -f $f.Current.ControlType.ProgrammaticName, $f.Current.Name, $f.Current.ClassName } else { "none" }
+      $td = if ($top) { "'{0}' class '{1}' pid {2}" -f $top.Current.Name, $top.Current.ClassName, $top.Current.ProcessId } else { "none" }
+      Write-Host "  [move] focused element: $fd; its top window: $td"
+      $sm = @($script:SearchMoved.Keys | ForEach-Object { "$_ at " + ([datetime]$script:SearchMoved[$_]).ToString("HH:mm:ss") }) -join "; "
+      Write-Host ("  [move] moves tried (UTC now {0}): {1}" -f [DateTime]::UtcNow.ToString("HH:mm:ss"), $sm)
+      if (-not $vp) { continue }
+      try { $e.SetFocus(); Write-Host ("  [move] SetFocus ok; focus on the bar within 1.5 s: {0}" -f (Wait-Focus $e 1500)) } catch { Write-Host "  [move] SetFocus: $($_.Exception.Message)" }
+      try { $vp.SetValue("https://www.google.com/search?udm=14&q=lockqz%20diag"); Start-Sleep -Milliseconds 100; Write-Host ("  [move] SetValue ok; bar now '{0}'; focus still on the bar: {1}" -f [string]$vp.Current.Value, (Wait-Focus $e 500)) } catch { Write-Host "  [move] SetValue: $($_.Exception.Message)" }
+    }
+  } catch { Write-Host "  [move] diagnostics failed: $_" }
+}
 $script:Cleared = @{}; $script:Escs = 0
 function Front-Browser([string]$proc) {
   $p = @(Get-Process $proc -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }) | Select-Object -First 1
@@ -171,7 +196,7 @@ try {
     $log = if (Test-Path "$Out\agent.log") { Get-Content "$Out\agent.log" -Raw } else { "" }
     Check ([regex]::Matches($log, "web search sent to Google's Web results").Count -eq 1) "$($b.Name): sent once, then left alone (agent log: $($log.Trim()))"
     Check (@($bars | Where-Object { $_ -match 'udm=14' }).Count -ge 1) "$($b.Name): the address bar still shows Web results"
-    if (-not $sent) { Diag-Focus $b.Proc }
+    if (-not $sent) { Diag-Move; Diag-Focus $b.Proc }
     Get-Process $b.Proc -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 2
   }
 } finally {
