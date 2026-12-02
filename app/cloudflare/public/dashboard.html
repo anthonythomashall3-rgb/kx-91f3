@@ -471,6 +471,7 @@ const toolOf = q => q && typeof q.tool === "string" ? q.tool : "";
 const current = c => c.quizzes.filter(q => !toolOf(q) && (!ended(q) || Number(q.gated) === 1));   // a running gate stays listed until it stops
 // Brightspace does not match LOCKqz yet: on but our password not there, or off but our password still there.
 const pend = q => q.password ? !q.bs_password_is_ours : !!q.bs_password_is_ours;
+const PASTOPEN = {};   // a class's past list stays open across redraws (a switch in it redraws the page)
 // A past exam is called protected ONLY on proof: Brightspace showed LOCKqz's password going on (prot_at)
 // before the exam opened and not coming off (unprot_at) before it closed. No proof -> no claim.
 function protPast(q){
@@ -494,7 +495,12 @@ function rowSt(q){ const on = !!q.password;
   // The professor's own password, saved by the Sync: /bs sends it as orig_password (withOrig).
   let own = typeof q.orig_password === "string" && q.orig_password !== "";
   if (!own && q.orig) try { own = !!JSON.parse(q.orig).pw; } catch (e) {}
-  if (!pend(q)) return on ? ["ok", "Protected", own ? "Students never type a password: LOCKqz enters its own. Yours is saved and comes back if you switch LOCKqz off." : ""] : ["", "Not protected"];
+  // A past exam that is off: its switch is there for a make-up (on: students need LOCKqz to open it, as for any exam).
+  // Past = the class page's own rule (ended, no gate running), worked out here so this function stands alone.
+  const T = x => x ? Date.parse(x) : NaN, nw = typeof now === "function" ? now() : Date.now(), en = T(q.end_date), du = T(q.due_date);
+  const past = Number(q.gated) !== 1 && ((!isNaN(en) && en < nw) || (isNaN(en) && !isNaN(du) && du < nw - 86400e3));
+  if (!pend(q)) return on ? ["ok", "Protected", own ? "Students never type a password: LOCKqz enters its own. Yours is saved and comes back if you switch LOCKqz off." : ""]
+    : past ? ["", "Make-up?", "Giving a make-up? Switch on: the student needs LOCKqz to open this exam."] : ["", "Not protected"];
   if (syncing()) return ["", "Saving…"];
   if (q.sync_err) return ["warn", "Brightspace refused", refusedWhy(q.sync_err)];
   return ["warn", on ? "On · 1 click left" : "Off · 1 click left"]; }
@@ -710,6 +716,12 @@ function viewClass(ou){
   const row = q => { const on=!!q.password, lv = `#live/${esc(ou)}-${esc(q.qi)}`;
     return `<li class="ex"><div class="grow"><span class="t" style="color:${on?'var(--ink)':'#6b6861'}">${esc(q.name)}</span><span class="d">${q.active===0?"hidden in Brightspace · ":""}${span(q)}${live(q)?` · <a href="${lv}">in progress — watch</a>`:on?` · <a href="${lv}">watch live</a>`:""}</span>${rulePill(c,q)}</div>
       <button class="sw" aria-pressed="${on}" aria-label="Protect this exam" data-ou="${esc(ou)}" data-qi="${esc(q.qi)}" onclick="this.disabled=true;setQuiz(this.dataset.ou,this.dataset.qi,${!on})">${stHtml(ou, q)}<i></i></button></li>`; };
+  // A past exam: its record (was protected, on proof) and the same switch as any exam, for a make-up. An exam another
+  // exam tool runs has none.
+  const pastRow = q => { const on=!!q.password, pp = protPast(q), tool = toolOf(q);
+    return `<li class="ex"><div class="grow"><span class="t" style="color:#6b6861">${esc(q.name)}</span><span class="d">${q.end_date?"ended "+when(q.end_date):q.due_date?"due "+when(q.due_date):""}${pp?" · "+pp:""}${on&&!tool?` · <a href="#live/${esc(ou)}-${esc(q.qi)}">watch live</a>`:""}</span>${tool?"":rulePill(c,q)}</div>
+      ${tool ? `<b class="st" title="${esc(tool)} runs this exam with its own browser, extension or password, so LOCKqz stays off for it." style="min-width:110px;text-align:right">Uses ${esc(tool.replace(/^Respondus /, ""))}</b>`
+        : `<button class="sw" aria-pressed="${on}" aria-label="Protect this exam for a make-up" data-ou="${esc(ou)}" data-qi="${esc(q.qi)}" onclick="this.disabled=true;setQuiz(this.dataset.ou,this.dataset.qi,${!on})">${stHtml(ou, q)}<i></i></button>`}</li>`; };
   const toolRow = q => `<li class="ex"><div class="grow"><span class="t" style="color:#6b6861">${esc(q.name)}</span><span class="d">${q.active===0?"hidden in Brightspace · ":""}${span(q)}</span></div>
       <b class="st" title="${esc(toolOf(q))} runs this exam with its own browser, extension or password, so LOCKqz stays off for it." style="min-width:110px;text-align:right">Uses ${esc(toolOf(q).replace(/^Respondus /, ""))}</b></li>`;
   return `${BACK('', 'All classes')}
@@ -720,7 +732,7 @@ function viewClass(ou){
       ${s.cur.length && s.on ? `<p class="muted" style="margin:6px 0 0">${GATE() ? "Nothing to do. LOCKqz sets the password and, while your browser is open, lets in students who have LOCKqz." : "Nothing to do. LOCKqz sets the password. Only students with LOCKqz can open the exam."}</p>` : ""}
       ${c.quizzes.some(pend) ? PENDNOTE(true, ou) : ""}${SYNCNOTE()}
       <ul class="list">${s.cur.map(row).join("") + tools.map(toolRow).join("") || `<li class="d">No upcoming exams in Brightspace.</li>`}</ul>
-      ${past.length ? `<details class="past"><summary>${past.length} past</summary><ul class="list">${past.map(q=>`<li><div class="grow"><span class="t" style="color:#6b6861">${esc(q.name)}</span><span class="d">${q.end_date?"ended "+when(q.end_date):q.due_date?"due "+when(q.due_date):""}</span></div>${protPast(q)}</li>`).join("")}</ul></details>` : ""}
+      ${past.length ? `<details class="past"${PASTOPEN[ou] ? " open" : ""} data-ou="${esc(ou)}" ontoggle="PASTOPEN[this.dataset.ou]=this.open"><summary>${past.length} past</summary><ul class="list">${past.map(pastRow).join("")}</ul></details>` : ""}
     </section>
     <section class="card"><div class="hrow"><h2>Students</h2><span><b style="color:var(--ok)">${s.ready} ready</b>${s.missing.length?` · <b style="color:var(--warn)">${s.missing.length} not yet</b>`:""}</span></div>
       ${s.missing.length ? `<div class="note warn"><span>${s.missing.length} student${s.missing.length===1?" is":"s are"} not ready. They cannot open a protected exam until LOCKqz is installed${s.unpaid.length?" and paid":""}.</span>${mailBtns(c,s)}</div>` : `<div class="note ok"><span>${c.students.length?"Every student is ready.":"No students on the Brightspace roster yet."}</span>${mailBtns(c,s)}</div>`}

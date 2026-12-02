@@ -972,7 +972,7 @@ export async function onRequest(context) {
   // in that list, this lock began before the end, and the end passed (+15 min, the helper's cap grace).
   // Never for a non-gated quiz: the server cannot see Brightspace special access there (makeup exams,
   // extended end dates), and bs_quizzes.end_date may be stale. A stopped gate (gated=0) never ends one.
-  async function serverUnlock(dev, device_id, qid, anyEnd = false, out = null) {
+  async function serverUnlock(dev, device_id, qid, anyEnd = false, out = null, sawAttempt = false) {
     const [ou, qi] = qid.split("-");
     const em = dev && dev.student && (!codesOn || Number(dev.student_verified) === 1) ? String(dev.student).toLowerCase() : null;
     const r = await db.prepare("SELECT b.end_date AS end_date, b.over_min AS over_min, q.gated AS gated, q.sa_keep AS sa_keep, (SELECT locked_at FROM locks WHERE device_id=? AND quiz_id=?) AS locked_at, r.user_id AS uid, (SELECT s.at FROM submissions s WHERE s.ou=? AND s.qi=? AND s.user_id=r.user_id) AS sub_at FROM (SELECT 1) one LEFT JOIN bs_quizzes b ON b.ou=? AND b.qi=? LEFT JOIN quizzes q ON q.ou=? AND q.qi=? LEFT JOIN roster r ON r.ou=? AND r.email=?")
@@ -987,8 +987,10 @@ export async function onRequest(context) {
       try { kept = !r.uid || JSON.parse(r.sa_keep || "[]").map(String).includes(String(r.uid)); } catch {}
       if (!kept) return "quiz_ended";
     }
-    // anyEnd (checking a local unlock, not releasing one): the quiz's scheduled end has passed.
-    if (anyEnd && !isNaN(end) && Date.now() > end) return "quiz_ended";
+    // anyEnd (checking a local unlock, not releasing one): the quiz's scheduled end has passed. Not when this computer
+    // itself saw the exam's attempt page (sawAttempt) in a lock that began after that end: the exam is open to it some
+    // other way (a make-up through special access, a staff Preview), and its scheduled end says nothing about that attempt.
+    if (anyEnd && !isNaN(end) && Date.now() > end && !(sawAttempt && !isNaN(began) && began > end)) return "quiz_ended";
     return null;
   }
   // Per course: owned = an admin, or a verified professor who is INSTRUCTOR (same email + Brightspace
@@ -2592,7 +2594,7 @@ export async function onRequest(context) {
       let hold = false;
       if (ev === "unlock" && v.ok && detail && typeof detail === "object" && typeof quiz_id === "string" && /^\d+-\d+$/.test(quiz_id) && detail.reason !== "cap" && detail.reason !== "quiz_submitted_server" && detail.reason !== "quiz_ended") {
         if (detail.ask === true) { try { const [o0, q0] = quiz_id.split("-"); await mailinRun({ ou: o0, qi: q0 }); } catch {} }   // a submission email not read yet
-        const lk = {}, why = await serverUnlock(v.dev, v.id, quiz_id, true, lk);
+        const lk = {}, why = await serverUnlock(v.dev, v.id, quiz_id, true, lk, !!(detail.seen && typeof detail.seen === "object" && detail.seen.attempt === true && detail.seen.sub !== true));
         detailObj = { ...detail, ...(why ? { expected: why } : { unexpected: true }), ...(lk.began ? { began: lk.began } : {}) };
         // 29 Oct 2026: a helper that ASKS (detail.ask) keeps the block until the server can vouch for the end:
         // Brightspace's submission (Sync tab) or the quiz end. While the gate is running the professor is

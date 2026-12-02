@@ -68,7 +68,7 @@ check("password removed after it closed -> was protected", /was protected/.test(
 check("no start date (open since created) -> never 'was protected'", !/was protected/.test(protPast({ end_date: T(24), prot_at: T(1) })));
 check("only a due date counts as the end", /was protected/.test(protPast({ start_date: T(10), due_date: T(24), prot_at: T(2) })));
 check("no end or due date -> no claim", protPast({ start_date: T(10), prot_at: T(2) }) === "");
-check("dashboard past list uses protPast, not the password row", /\$\{protPast\(q\)\}/.test(DASH) && !/q\.password\?"was protected"/.test(DASH));
+check("dashboard past list takes its record from protPast, never from the password row", /const pastRow = q => \{ const on=!!q\.password, pp = protPast\(q\)/.test(DASH) && /\$\{pp\?" · "\+pp:""\}/.test(DASH) && !/q\.password\?"was protected"/.test(DASH));
 check("Sync panel past list makes no protection claim", !/was protected/.test(readFileSync(join(CF, "public", "sync.js"), "utf8")));
 
 // ---- P2: the server records when Brightspace showed our password go on / come off ----
