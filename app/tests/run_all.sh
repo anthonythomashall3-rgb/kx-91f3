@@ -95,6 +95,7 @@ run "Sweep 43: USC's terms through Summer 2029 on their weekdays; the pay page's
 run "Sweep 44: an exam another tool runs (Honorlock: by what it writes into the exam's description) is let go and never written over; the dashboard and the Sync panel list the same exams; class lists sorted with one collator" node --no-warnings test_sweep44.mjs
 run "Sweep 45: a teaching assistant is locked however the exam opens (Preview, hidden exams); the exam's rules reach a computer that has the exam on the screen whatever LOCKqz answers; an attempt it saw is held; assistant-like role names are never an instructor's" node --no-warnings test_sweep45.mjs
 run "Sweep 45 (apps): every shape of Preview locks; the agent asks from the attempt page when LOCKqz gave no password; the helper applies rules that come with no password" python3 test_sweep45.py
+run "Sweep 45 (end to end): the real helper, with its own key, and the real API: a teaching assistant's Preview locks, gets the exam's rules with no password, is held until turned in" node --no-warnings test_sweep45_e2e.mjs
 run "26 Oct fixes: one Stripe checkout per code, overpayments carried, unexpected local unlocks red, course password retired" node --no-warnings test_oct26_fixes.mjs
 run "Helper hardening: fast user switching, per-user tokens, Windows monotonic cap, local-model apps" bash test_helper_hardening.sh
 run "Scale guard: no API query reads a whole big table (every statement planned against the real schema)" node --no-warnings test_scale_indexes.mjs

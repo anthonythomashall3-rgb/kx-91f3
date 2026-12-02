@@ -116,6 +116,18 @@ function Bar-Values {
   }
   $vals
 }
+function Bar-HasFocus {
+  # $true when a browser window's address bar holds the keyboard focus (the agent never types into one that does:
+  # the student may be typing there).
+  foreach ($w in $Root.FindAll($TS::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+    try {
+      if ($BrowserClasses -notcontains $w.Current.ClassName) { continue }
+      $e = $w.FindFirst($TS::Descendants, $script:AddressBar)
+      if ($e -and $e.Current.HasKeyboardFocus) { return $true }
+    } catch { }
+  }
+  return $false
+}
 $browsers = @(
   @{ Name = "Chrome"; Exe = "C:\Program Files\Google\Chrome\Application\chrome.exe"; Proc = "chrome" },
   @{ Name = "Edge";   Exe = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"; Proc = "msedge" },
@@ -147,6 +159,11 @@ try {
       Front-Browser $b.Proc
       [void](Get-BrowserWindows)
       if (@(Bar-Values | Where-Object { $_ -match 'udm=14' -and $_ -match 'lockqz' }).Count -ge 1) { $sent = $true }
+      # A window this test opens from a command line can start with the keyboard focus in its address bar (a student's
+      # own search leaves it there only while typing): F6 puts the focus into the page, as a click into it would.
+      if ((-not $sent) -and $b.Gecko -and (@(10, 20, 30) -contains $i)) {
+        try { if (Bar-HasFocus) { Write-Host "  (the address bar holds the keyboard focus: F6, as a click into the page)"; [System.Windows.Forms.SendKeys]::SendWait("{F6}") } } catch { }
+      }
     }
     for ($i = 0; $i -lt 12; $i++) { Start-Sleep -Seconds 1; [void](Get-BrowserWindows) }   # keep watching: Web results stay
     $bars = @(Bar-Values)
