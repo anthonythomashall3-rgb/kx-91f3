@@ -36,7 +36,7 @@ KEEPFILE = os.environ.get("LOCKQZ_KEEP_FILE") or os.path.join(os.path.dirname(BL
 CONF_PATHS = ([os.environ["LOCKQZ_CONFIG"]] if os.environ.get("LOCKQZ_CONFIG") else []) + \
              ["/Library/Application Support/LOCKqz/config.json",
               os.path.join(HERE, "config.json")]
-VERSION = "0.6.54"
+VERSION = "0.6.55"
 # Cloudflare blocks the default "Python-urllib" user agent (403) — always send our own.
 UA = {"User-Agent": "LOCKqz/%s (macOS)" % VERSION}
 
@@ -183,7 +183,8 @@ def set_rules(qid, rules, url="", host=None):
 def beat_rules(qid, rules):
     """The professor's rules again with a heartbeat (server, RULES_ON): a change made during the exam reaches a
     computer already in it within one heartbeat. Only for the quiz this helper holds rules for (given with its
-    password), only while it is locked for it. True when the lock was run again with the new rules."""
+    password, or once the exam itself was on the screen), only while it is locked for it. True when the lock was
+    run again with the new rules."""
     try:
         with open(RULES_FILE) as f: cur = json.load(f)
     except Exception: return False
@@ -1395,6 +1396,14 @@ class H(BaseHTTPRequestHandler):
             rl = j.get("rules") if isinstance(j.get("rules"), dict) else None
             if rl and isinstance(rl.get("label"), str): out["exam"] = rl["label"][:40]   # the agent says what stays open
             if code in (0, 502, 503) or j.get("error") == "server_busy": out["error"] = "server_busy"   # agent backs off
+            if rl and isinstance(rl.get("b"), list) and not (code == 200 and pw):
+                # The exam is on the screen without a password from LOCKqz (a teaching assistant's or other staff's
+                # Preview, which Brightspace opens without one; an attempt page): the server sends the professor's
+                # rules for the exam with whatever it answers, and they apply now.
+                with LOCK:
+                    if STATE["state"] == "locked" and STATE["quiz_id"] == qid and set_rules(qid, rl, url):
+                        log("exam rules for %s applied (the exam is open on this computer)" % qid)
+                        engine("lock")
             if code == 200 and pw:
                 # C2: the server names the quiz end -> the safety cap becomes end + 15 min (<= 24 h).
                 with LOCK:
@@ -1439,7 +1448,7 @@ class H(BaseHTTPRequestHandler):
                 out["reason"] = reason   # "verify": the student must confirm their school email first
             elif code == 403 and reason == "vm":
                 out["reason"] = reason   # inside a virtual machine: no password (AI stays off in the VM)
-            return self._send(200 if (pw or pay or out.get("reason")) else 502, out)
+            return self._send(200 if (pw or pay or out.get("reason") or (out.get("exam") and not out.get("error"))) else 502, out)
         if self.path == "/uncap":
             # The agent saw the released quiz's page closed (or a new attempt start): it may lock again.
             qid = _qid(body.get("quiz_id"))

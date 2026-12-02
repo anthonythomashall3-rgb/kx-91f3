@@ -829,6 +829,7 @@ $Locked = $false; $Quiz = $null; $QuizTab = $null; $QuizTitle = $null; $QuizUrl 
 # Every timer below runs on UTC ([DateTime]::UtcNow), never local Get-Date: local time jumps back an
 # hour when daylight saving ends (1 Nov 2026, 2:00 -> 1:00), which froze password checks, the quiz-
 # closed grace and heartbeats for an hour. UTC never jumps; only the "opens at" text is shown local.
+$AttAsked = $null; $AttTries = 0   # the exam's rules asked for from its attempt page (no password from LOCKqz)
 $LastPw = $null; $PwNext = [DateTime]::UtcNow; $StartTold = $null; $MissingSince = $null; $LastBeat = [DateTime]::UtcNow; $LastCheck = Get-Date "2000-01-01"
 $Pending = $null; $PendingAt = Get-Date "2000-01-01"; $OperaWarned = $false
 # Quizzes the helper released (safety cap, the server's "submitted"/"ended", another school): never
@@ -1070,6 +1071,7 @@ while ($true) {
           $note = $rnote + $(if ($closed.Count -gt 1) { "`n`n" + (Join-Names $closed) + " were closed for the quiz so their AI stays off. You can reopen them; your tabs come back." } elseif ($closed.Count) { "`n`n" + $closed[0] + " was closed for the quiz so its AI stays off. You can reopen it; your tabs come back." } else { "" })
           $note += $(if ($kept.Count -gt 1) { "`n`n" + (Join-Names $kept) + " were closed: they cannot turn their AI off during a quiz. Use them again after the quiz." } elseif ($kept.Count) { "`n`n" + $kept[0] + " was closed: it cannot turn its AI off during a quiz. Use it again after the quiz." } else { "" })
           $LastPw = $null; $StartTold = $null; $script:PayShown = $false; $script:PaySince = $null; $res = $null
+          $script:AttAsked = $null; $script:AttTries = 0
           $script:PwFilled = @{}; $script:PwEntered = $false; $script:PwTold = $false; $script:PwSince = $null
           for ($i = 0; ($i -lt 3) -and (-not $res); $i++) {
             try { $res = Handle-Pw (Helper "/password" @{ url = $quizWin.Url }) $true $note } catch { Log "password via helper failed: $_" }
@@ -1091,6 +1093,7 @@ while ($true) {
             $Locked = $true; $Quiz = $st.quiz_id; $QuizTab = $null; $QuizTitle = $null; $QuizUrl = ""; $QuizProc = ""
             if (-not $script:Seen.ContainsKey([string]$Quiz)) { $script:Seen[[string]$Quiz] = @{ attempt = $false; sub = $false; rt = $true; at = [DateTime]::UtcNow } }
             $script:Seen[[string]$Quiz].adopted = $true   # this agent did not watch the whole lock: it never says "no attempt"
+            $script:AttAsked = $null; $script:AttTries = 0
             $MissingSince = $null; $LastBeat = [DateTime]::UtcNow; Log "adopted helper lock $Quiz"
           }
         } catch { }
@@ -1127,6 +1130,20 @@ while ($true) {
         if ($quizWin -and $QuizUrl -and ((Url-Path $quizWin.Url) -notmatch "/attempt/") -and ([DateTime]::UtcNow -ge $PwNext)) {
           $PwNext = [DateTime]::UtcNow.AddSeconds(15)
           try { $pwRes = Handle-Pw (Helper "/password" @{ url = $QuizUrl }) $false "" } catch { Log "password refresh failed: $_" }
+        }
+        # In the attempt with no password from LOCKqz (a teaching assistant's or other staff's Preview, which Brightspace
+        # opens without one; an attempt this agent found already open): the helper asks with the attempt page itself, so
+        # what the professor chose for the exam applies on this computer too. Once answered, never again for it.
+        if ($quizWin -and ((Lock-Id $quizWin.Url) -eq $Quiz) -and ((Url-Path $quizWin.Url) -match "/attempt/") -and (-not $LastPw) -and ($script:AttAsked -ne [string]$Quiz) -and ([DateTime]::UtcNow -ge $PwNext)) {
+          $script:AttTries = [int]$script:AttTries + 1
+          $PwNext = [DateTime]::UtcNow.AddSeconds($(if ($script:AttTries -lt 20) { 15 } else { 120 }))   # no answer (offline, LOCKqz busy): asked again, slower after 5 minutes
+          try {
+            $ar = Helper "/password" @{ url = $quizWin.Url }
+            if ($ar -and ($ar.error -ne "server_busy") -and ($ar.password -or $ar.reason -or $ar.pay -or $ar.exam -or (@(200, 402, 403) -contains $ar.status))) {
+              $script:AttAsked = [string]$Quiz
+              if ($ar.reason -eq "not_protected") { $pwRes = Handle-Pw $ar $false "" }
+            }
+          } catch { Log "exam rules ask failed: $_" }
         }
         if ($pwRes -eq "other") { Clear-Quiz; $LastCheck = [DateTime]::UtcNow; $reason = $null }
         # Self-heal: helper no longer locked while the quiz is open (restart, someone stopped it) -> lock

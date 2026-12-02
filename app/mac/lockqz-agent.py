@@ -1278,6 +1278,7 @@ class Agent:
         dev = developer_mode()
         note = "" if dev else self.close_for_quiz(app) + self.restart_quiz_gecko(app)
         self.pw, self.pay_shown, self.pay_since, res = None, False, 0, None
+        self.att_asked, self.att_tries = None, 0
         for attempt in range(3):   # the helper fetches it (signed); retry a brief network blip
             try:
                 res = self.pw_reply(self.helper("/password", {"url": url}), time.time(), first=True, note=note)
@@ -1370,6 +1371,7 @@ class Agent:
         self.locked, self.quiz, self.url = True, q, present.get(q, "")
         ev = self.seen.setdefault(q, {"attempt": False, "sub": False, "rt": True, "at": time.time()})
         ev["adopted"] = True   # this agent did not watch the whole lock: it never says "no attempt"
+        self.att_asked, self.att_tries = None, 0
         self.missing_since = None if q in present else time.time()
         self.last_beat, self.tabs_seen = time.time(), 0
         log("adopted existing lock %s" % q)
@@ -1536,6 +1538,18 @@ class Agent:
             try:
                 if self.pw_reply(self.helper("/password", {"url": cur}), now) == "other": return
             except Exception as e: log("password refresh failed: %s" % e)
+        # In the attempt with no password from LOCKqz (a teaching assistant's or other staff's Preview, which Brightspace
+        # opens without one; an attempt this agent found already open): the helper asks with the attempt page itself,
+        # so what the professor chose for the exam applies on this computer too. Once answered, never again for it.
+        if cur and "/attempt/" in url_parts(cur)[0] and not self.pw and not dev and getattr(self, "att_asked", None) != self.quiz and now >= self.pw_next:
+            self.att_tries = getattr(self, "att_tries", 0) + 1
+            self.pw_next = now + (15 if self.att_tries < 20 else 120)   # no answer (offline, LOCKqz busy): asked again, slower after 5 minutes
+            try:
+                r = self.helper("/password", {"url": cur})
+                if isinstance(r, dict) and r.get("error") != "server_busy" and (r.get("password") or r.get("reason") or r.get("pay") or r.get("exam") or r.get("status") in (200, 402, 403)):
+                    self.att_asked = self.quiz
+                    if r.get("reason") == "not_protected" and self.pw_reply(r, now) == "other": return
+            except Exception as e: log("exam rules ask failed: %s" % e)
         # Self-heal: if the helper is no longer locked while the quiz is still open (helper restarted,
         # someone unloaded it), lock again right away - EXCEPT when the safety cap or the server
         # (submitted / ended) released this quiz: then the student stays unlocked.

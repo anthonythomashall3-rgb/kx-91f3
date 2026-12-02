@@ -10,7 +10,7 @@
 # shipped with the install (update.pub.xml), downloads each listed file, checks its SHA-256, swaps
 # the files in and restarts both tasks. Anything wrong leaves the install exactly as it was.
 $ErrorActionPreference = "SilentlyContinue"
-$Version = "0.6.54"
+$Version = "0.6.55"
 $Here  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Engine = Join-Path $Here "lockqz.ps1"
 $ConfPath = if ($env:LOCKQZ_CONFIG) { $env:LOCKQZ_CONFIG } else { "$env:ProgramData\LOCKqz\config.json" }
@@ -874,6 +874,12 @@ while ($listener.IsListening) {
           if ($r.data -and $r.data.rules -and ($r.data.rules.label -is [string])) { $out.exam = $r.data.rules.label }   # the agent says what stays open
           if (($r.code -eq 0) -or ($r.code -eq 502) -or ($r.code -eq 503)) { $out.error = "server_busy" }   # agent backs off
           $nowS = [int64][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          if ($r.data -and $r.data.rules -and ($null -ne $r.data.rules.b) -and (-not (($r.code -eq 200) -and $pw)) -and ($State.state -eq "locked")) {
+            # The exam is on the screen without a password from LOCKqz (a teaching assistant's or other staff's Preview,
+            # which Brightspace opens without one; an attempt page): the server sends the professor's rules for the exam
+            # with whatever it answers, and they apply now.
+            if (Set-Rules $State.quiz_id $r.data.rules $u) { Log "exam rules for $($State.quiz_id) applied (the exam is open on this computer)"; Engine "lock" | Out-Null; Policy-Relock }
+          }
           if (($r.code -eq 200) -and $pw) {
             # C2: the server names the quiz end -> safety cap = end + 15 min (never > 24 h)
             $c = LQ-CapForEnd ([int64]$State.locked_since) (LQ-ParseIso $r.data.end) $nowS ([int64]$State.skew)
@@ -904,7 +910,7 @@ while ($listener.IsListening) {
             Release-Quiz $State.quiz_id "not_protected" $false | Out-Null
           } elseif (($r.code -eq 403) -and ($why -eq "vm")) { $out.reason = $why   # inside a virtual machine: no password
           } elseif (($r.code -eq 402) -and $why) { $out.reason = $why }
-          if ((-not $pw) -and (-not $pay) -and (-not $out.reason)) { $res.StatusCode = 502 }
+          if ((-not $pw) -and (-not $pay) -and (-not $out.reason) -and (-not ($out.exam -and (-not $out.error)))) { $res.StatusCode = 502 }
         }
       }
     }

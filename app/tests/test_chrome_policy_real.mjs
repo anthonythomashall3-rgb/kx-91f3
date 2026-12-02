@@ -44,11 +44,16 @@ try {
   const set = rows.filter(r => !/Not set\./.test(r));
   const name = r => r.split(" ")[0];
   // newer than this test Chromium, deprecated-and-overridden Lens ones, and the cloud-only default
-  const tolerated = /^(GenAiDefaultSettings|AutofillGenAiSettings|TabOrganizerSettings|TryOnYouSettings|LensOverlaySettings|LensRegionSearchEnabled|LensDesktopNTPSearchEnabled|GeminiSparkSettings|GeminiChromeFileUploadSettings|ChromeSuggestionsSettings|SmartTabSharingSettings|ThirdPartyAiChatSettings|AutofillPredictionSettings|AIModeSettings|SearchContentSharingSettings|GeminiActOnWebSettings|ExtensionDeveloperModeSettings)$/;
+  const tolerated = /^(GenAiDefaultSettings|AutofillGenAiSettings|TabOrganizerSettings|TryOnYouSettings|LensOverlaySettings|LensRegionSearchEnabled|LensDesktopNTPSearchEnabled|GeminiSparkSettings|GeminiChromeFileUploadSettings|ChromeSuggestionsSettings|SmartTabSharingSettings|ThirdPartyAiChatSettings|AutofillPredictionSettings|AIModeSettings|SearchContentSharingSettings|GeminiActOnWebSettings|ExtensionDeveloperModeSettings|FindAndFillWithGeminiSettings|Indigo)$/;
   const errs = set.filter(r => /Error Error/.test(r) && !tolerated.test(name(r)));
   errs.length === 0 ? ok(`every policy accepted (${set.length} set)`) : bad("rejected: " + errs.map(r => r.slice(0, 120)).join(" | "));
-  const must = ["GeminiSettings", "HelpMeWriteSettings", "HistorySearchSettings", "DevToolsGenAiSettings", "CreateThemesSettings", "TabCompareSettings", "BuiltInAIAPIsEnabled", "VoiceTypingSettings", "FindAndFillWithGeminiSettings", "Indigo", "ExtensionInstallBlocklist", "URLBlocklist", "URLAllowlist", "BlockExternalExtensions"];
+  const must = ["GeminiSettings", "HelpMeWriteSettings", "HistorySearchSettings", "DevToolsGenAiSettings", "CreateThemesSettings", "TabCompareSettings", "BuiltInAIAPIsEnabled", "VoiceTypingSettings", "ExtensionInstallBlocklist", "URLBlocklist", "URLAllowlist", "BlockExternalExtensions"];
   const okRow = n => set.some(r => name(r) === n && /Status (OK|Restart required)/.test(r));
+  // Two features Chrome renamed the switch of: Find and Fill with Gemini (FindAndFillWithGeminiSettings, then AutofillGenAiSettings
+  // from Chrome 156) and Try on You (Indigo, then TryOnYouSettings from Chrome 155). LOCKqz writes both names; this Chromium
+  // must take one of each.
+  for (const [what, names] of [["Find and Fill with Gemini", ["AutofillGenAiSettings", "FindAndFillWithGeminiSettings"]], ["Try on You", ["TryOnYouSettings", "Indigo"]]])
+    names.every(n => n in pol) && names.some(okRow) ? ok(`${what} is off under the name this Chromium knows (${names.filter(okRow).join(", ")})`) : bad(`${what}: none of ${names.join(", ")} applied`);
   const missing = must.filter(n => !okRow(n)); missing.length === 0 ? ok("core AI-off policies applied with status OK") : bad("not OK: " + missing.map(n => (set.find(r => name(r) === n) || n + " (not set)").slice(0, 200)).join(" | "));
   // Chrome ignores GenAiDefaultSettings written on the computer (cloud source only): the per-feature policies above carry the quiz.
   const gd = set.find(r => name(r) === "GenAiDefaultSettings");

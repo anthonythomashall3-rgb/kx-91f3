@@ -239,6 +239,11 @@ async function liveBust(origin, quizId) {
 const innerUrl = u => { try { const x = new URL(String(u || "")); if (/^\/d2l\/le\/(content|lessons)\/\d+\//i.test(x.pathname)) { const loc = x.searchParams.get("location") || ""; if (loc.startsWith("/d2l/")) return x.origin + loc; } } catch {} return String(u || ""); };
 const ids = u => (u = innerUrl(u), { qi: (u.match(/[?&]qi=(\d+)/) || u.match(/[?&]quizId=(\d+)/) || [])[1] || null,
                     ou: (u.match(/[?&]ou=(\d+)/) || u.match(/\/home\/(\d+)/) || [])[1] || null });
+// The exam itself is on the screen: its attempt page, or a staff Preview (Brightspace opens a Preview for a teaching
+// assistant or any other staff role without the exam's password, hidden exams too). Read from the URL's own path and
+// query only, as the apps do.
+const inExamUrl = u => { try { const x = new URL(innerUrl(u)); if (!/^\/d2l\/lms\/quizzing\//i.test(x.pathname)) return false;
+  return /\/attempt\//i.test(x.pathname) || /^\/d2l\/lms\/quizzing\/.*preview/i.test(x.pathname) || /(^|&)isprv=1(&|$)/i.test(x.search.replace(/^\?/, "")); } catch { return false; } };
 
 // ---- Device authentication (23 Oct 2026) ----
 // Each install has a random 256-bit key in a file only the root/SYSTEM helper can read. The helper
@@ -905,8 +910,13 @@ export async function onRequest(context) {
   // may act on it. TAs NEVER qualify -- a TA could otherwise reach the other classes they are in.
   // The admin is the sole exception, handled by me.admin at each call site.
   const EMAIL = String(me && me.email || "").toLowerCase();
-  // C4: instructor role names (schools name them differently); TAs (Teaching Assistant) never match.
-  const INSTR_SQL = "(r.role LIKE '%nstructor%' OR r.role LIKE '%rofessor%' OR r.role LIKE '%aculty%' OR r.role LIKE '%eacher%' OR r.role LIKE '%ecturer%' OR r.role LIKE '%utor%' OR r.role LIKE '%ourse Leader%')";
+  // C4: instructor role names (schools name them differently). A name that also says assistant, TA, grader, aide,
+  // student ... is that person's, never an instructor's ("Teacher Assistant", "Assistant Instructor", "Instructor (TA)",
+  // "Student Teacher", "Graduate Student Instructor"): such a person takes quizzes with LOCKqz like everyone else.
+  const NOT_PROF_WORDS = ["ssistant", "rader", "aide", "uilder", "esigner", "bserver", "uditor", "uest", "earner", "tudent", "ellow", "entor", "elper"];
+  const TA_TOKEN_SQL = "(' ' || replace(replace(replace(replace(replace(lower(r.role),'(',' '),')',' '),'.',''),'-',' '),'/',' ') || ' ') LIKE '% ta %'";
+  const INSTR_SQL = "((r.role LIKE '%nstructor%' OR r.role LIKE '%rofessor%' OR r.role LIKE '%aculty%' OR r.role LIKE '%eacher%' OR r.role LIKE '%ecturer%' OR r.role LIKE '%utor%' OR r.role LIKE '%ourse Leader%')"
+    + NOT_PROF_WORDS.map(w => ` AND r.role NOT LIKE '%${w}%'`).join("") + ` AND NOT (${TA_TOKEN_SQL}))`;
   // A roster row r is TRUSTED when an admin or a verified professor has synced that course.
   // (teacher_id 'admin' = a sync made with the master key; real account ids never look like that.)
   const TRUSTED_TC = "EXISTS (SELECT 1 FROM teacher_courses tct LEFT JOIN teachers tet ON tet.id=tct.teacher_id WHERE tct.ou=r.ou AND (tct.teacher_id='admin' OR tet.role='admin' OR tet.verified=1))";
@@ -924,7 +934,9 @@ export async function onRequest(context) {
   const lockedOnly = async em => !!(await db.prepare(`SELECT 1 FROM roster r WHERE r.email=? AND TRIM(COALESCE(r.role,''))<>'' AND NOT ${INSTR_SQL} AND ${TRUSTED_TC} LIMIT 1`).bind(em).first())
     && !(await db.prepare(`SELECT 1 FROM roster r WHERE r.email=? AND ${INSTR_SQL} AND ${TRUSTED_TC} LIMIT 1`).bind(em).first());
   // Roles LOCKqz locks during quizzes: everyone except the course's instructors (Learners and TAs).
-  const INSTR_RE = /nstructor|rofessor|aculty|eacher|ecturer|utor|ourse leader/i;
+  const INSTR_WORD_RE = /nstructor|rofessor|aculty|eacher|ecturer|utor|ourse leader/i;
+  const NOT_PROF_RE = /assistant|(^|[\s(\/-])t\.?a\.?($|[\s)\/-])|grader|aide|builder|designer|observer|auditor|guest|learner|student|fellow|mentor|helper/i;
+  const INSTR_RE = { test: role => INSTR_WORD_RE.test(String(role || "")) && !NOT_PROF_RE.test(String(role || "")) };   // the same rule as INSTR_SQL
   const takesQuizzes = role => !INSTR_RE.test(String(role||"")) && !!String(role||"").trim();
   // Emails are stored lowercase (devices.student is indexed and joined to roster.email).
   const lowMail = s => (s && String(s).includes("@")) ? String(s).toLowerCase() : s;
@@ -2604,7 +2616,9 @@ export async function onRequest(context) {
             const ends = detail.reason === "quiz_submitted" && (seen ? seen.sub === true : true) ? "agent_submit"
               : seen && seen.attempt === false ? "no_attempt" : null;
             if (ends) detailObj = { ...detailObj, ended: ends };
-            else if (g && g.password && !(await db.prepare("SELECT 1 FROM events WHERE device_id=? AND quiz_id=? AND event='password_released' LIMIT 1").bind(v.id, quiz_id).first()))
+            // ... unless this computer itself saw the exam's attempt page (seen.attempt true): a teaching assistant's or
+            // other staff's Preview needs no password, so that attempt is held like any other until it is turned in.
+            else if (g && g.password && !(seen && seen.attempt === true) && !(await db.prepare("SELECT 1 FROM events WHERE device_id=? AND quiz_id=? AND event='password_released' LIMIT 1").bind(v.id, quiz_id).first()))
               detailObj = { ...detailObj, ended: "no_password" };
             else keep = true;
           }
@@ -2730,6 +2744,13 @@ export async function onRequest(context) {
       // and no student is charged and nothing is reported.
       // ... and per exam (one the dashboard shows as "Not protected"): AI back, nothing charged.
       if (await examNotOurs(ou, qi)) return json({ password: null, reason: "not_protected" }, 200);
+      // The exam is already on this computer's screen without a password from LOCKqz (a teaching assistant's or other
+      // staff's Preview, which needs none; an attempt page): what the professor chose for the exam applies at once,
+      // whatever the answer below (not paid, email not confirmed, not open yet ...). A start page waits for the password.
+      const inExam = rulesOn(env) && inExamUrl(qurl);
+      const examRules = async () => { const rr = await db.prepare("SELECT rules FROM quiz_rules WHERE ou=? AND qi IN (?, '*') ORDER BY qi='*' LIMIT 1").bind(ou, qi).first().catch(() => null);
+        return ruleSent(ruleOf(rr?.rules) || ruleOf({ p: "open" })); };
+      const held = async (o, status) => json(inExam ? { ...o, rules: await examRules() } : o, status);
       // Virtual machine: LOCKqz inside a VM locks only the VM; the real computer around it keeps AI.
       // No password (the admin may test in one). Logged once per quiz for the professor's live view.
       const vmKind = typeof body.vm === "string" ? body.vm.trim().slice(0, 40) : "";
@@ -2752,8 +2773,8 @@ export async function onRequest(context) {
         const unconfirmed = Number(stu?.student_verified) !== 1;
         const who = unconfirmed ? null : stu?.student;
         if (!(await studentPaidNow(who))) return unconfirmed
-          ? json({ password: null, reason: "verify", needs_verify: true }, 402)   // no pay block: the agent re-runs email setup
-          : json({ password: null, reason: "unpaid", recheck: PAY_RECHECK_S, pay: oldAppPay(await oldAppUrl(await payInfo(who), v.ok ? v.dev : null), v.ok ? v.dev : null) }, 402);
+          ? held({ password: null, reason: "verify", needs_verify: true }, 402)   // no pay block: the agent re-runs email setup
+          : held({ password: null, reason: "unpaid", recheck: PAY_RECHECK_S, pay: oldAppPay(await oldAppUrl(await payInfo(who), v.ok ? v.dev : null), v.ok ? v.dev : null) }, 402);
         // One payment = one student. A paid email cannot be shared: (1) never on two computers in a quiz
         // at the same time; (2) at most 2 computers per email (seen in the last 30 days, not revoked).
         // Staff (professors / admin) are exempt.
@@ -2764,8 +2785,8 @@ export async function onRequest(context) {
               (SELECT COUNT(*) FROM (SELECT device_id FROM devices WHERE student=? AND student_verified=1 AND COALESCE(revoked,0)=0 AND device_id<>? AND last_seen>?
                  UNION SELECT e.device_id FROM events e JOIN devices d2 ON d2.device_id=e.device_id WHERE e.event='password_released' AND e.student=? AND e.device_id<>? AND e.ts>? AND COALESCE(d2.revoked,0)=0)) AS other`)
             .bind(wl, device_id, new Date(Date.now() - 120000).toISOString(), wl, device_id, new Date(Date.now() - 30 * 864e5).toISOString(), wl, device_id, new Date(Date.now() - 30 * 864e5).toISOString()).first();
-          if (Number(sh?.live) > 0) return json({ password: null, reason: "in_use", error: "This email is in a quiz on another computer." }, 402);
-          if (Number(sh?.other) >= 2) return json({ password: null, reason: "too_many_devices", error: "This email is already used on 2 computers. Email support@lockqz.com to remove one." }, 402);
+          if (Number(sh?.live) > 0) return held({ password: null, reason: "in_use", error: "This email is in a quiz on another computer." }, 402);
+          if (Number(sh?.other) >= 2) return held({ password: null, reason: "too_many_devices", error: "This email is already used on 2 computers. Email support@lockqz.com to remove one." }, 402);
         }
       }
       // The professor's assistive-tool allowance for this student (only a CONFIRMED email counts while codes are on).
@@ -2793,7 +2814,7 @@ export async function onRequest(context) {
         }
       }
       if (gated && q.start_date && Date.now() < Date.parse(q.start_date) && !accommodated)
-        return json({ password: null, reason: "not started", start: q.start_date }, 403);
+        return held({ password: null, reason: "not started", start: q.start_date }, 403);
       // Give the student EXACTLY what is in Brightspace: the code the Sync tab last confirmed writing
       // (gated quiz) or the quiz's fixed LOCKqz password (protected, not gated). Never a computed code,
       // so a closed or sleeping Sync tab can never cause a wrong password. A quiz turned off moments
@@ -2804,7 +2825,7 @@ export async function onRequest(context) {
       const preGate = !!q?.start_date && !isNaN(Date.parse(q.start_date)) && Date.now() < Date.parse(q.start_date) - GATE_LEAD_MS;
       if (gateRequired() && q?.password && !gated && !preGate && !(q.end_date && Date.now() > Date.parse(q.end_date))) {
         await nudgeGate(ou, qi);
-        return json({ password: null, reason: "gate_off" }, 402);
+        return held({ password: null, reason: "gate_off" }, 402);
       }
       const rot = gated && q.bs_code ? q.bs_code : null;
       const given = rot || q?.password || q?.pc || null;
@@ -2835,7 +2856,7 @@ export async function onRequest(context) {
         if (rot === await rotatingPw(env.ROT_SECRET || env.TEACHER_KEY || "lqz-fallback", ou, qi, b)) recheck = Math.max(15, Math.ceil(((b + 1) * ROT_MS + 40000 - Date.now()) / 1000)); }
       const assist = given ? assistList(q?.assist) : [];
       // What the professor lets students use in this exam (none set: the default, "Notes + internet").
-      const rules = given && rOn ? ruleSent(ruleOf(q?.rules) || ruleOf({ p: "open" })) : null;
+      const rules = (given || inExam) && rOn ? ruleSent(ruleOf(q?.rules) || ruleOf({ p: "open" })) : null;
       return json({ password: given, lockId, end, ...(recheck ? { recheck } : {}), ...(assist.length ? { assist } : {}), ...(rules ? { rules } : {}) });
     }
 
@@ -3822,7 +3843,6 @@ export async function onRequest(context) {
       // Only the course's own (context) role counts, as the Sync reads it (sync.js LIS_STAFF): an institution-wide role
       // (urn:lti:instrole:..., .../lis/v2/institution/person#Instructor) says nothing about this class.
       const LIS_INSTR = r => /^(?:urn:lti:role:ims\/lis\/|http:\/\/purl\.imsglobal\.org\/vocab\/lis\/v2\/membership#)?Instructor$/i.test(String(r).trim());
-      const NOT_PROF_RE = /assistant|\bt\.?a\.?\b|grader|\baide\b|builder|designer|observer|auditor|guest|learner|student|fellow|mentor|helper/i;
       for (const c of byOu.values()) {
         const lis = Array.isArray(c.lis_roles) ? c.lis_roles.map(String).slice(0, 20) : [];
         c._lisInstr = lis.some(LIS_INSTR);

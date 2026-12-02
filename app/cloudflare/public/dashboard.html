@@ -79,6 +79,8 @@
   ul.list li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #efece6}
   ul.list .grow{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
   ul.list .t{font-size:15px;font-weight:600}ul.list .d{font-size:13px;color:#6b6861}
+  ul.list .d a{white-space:nowrap}
+  .tatag{font-size:11px;font-weight:600;color:#6b6861;background:#f1efe9;border-radius:5px;padding:1px 6px;margin-left:4px;vertical-align:1px}
   @media(max-width:600px){ul.list li.ex{flex-wrap:wrap}ul.list li.ex .grow{flex:1 1 100%}ul.list li.ex .sw{margin-left:auto}}
   /* Exam rules: the pill under an exam and its panel (what students can use) */
   .rp{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;margin-top:6px;padding:0 12px;min-height:40px;border:1px solid #d9d5cc;border-radius:999px;background:#faf9f6;font-size:13px;font-weight:600;color:var(--ink)}
@@ -722,7 +724,7 @@ function viewClass(ou){
     </section>
     <section class="card"><div class="hrow"><h2>Students</h2><span><b style="color:var(--ok)">${s.ready} ready</b>${s.missing.length?` · <b style="color:var(--warn)">${s.missing.length} not yet</b>`:""}</span></div>
       ${s.missing.length ? `<div class="note warn"><span>${s.missing.length} student${s.missing.length===1?" is":"s are"} not ready. They cannot open a protected exam until LOCKqz is installed${s.unpaid.length?" and paid":""}.</span>${mailBtns(c,s)}</div>` : `<div class="note ok"><span>${c.students.length?"Every student is ready.":"No students on the Brightspace roster yet."}</span>${mailBtns(c,s)}</div>`}
-      <ul class="list">${[...s.missing, ...c.students.filter(isReady)].map(x=>`<li><span class="dot ${isReady(x)?'ok':'warn'}"></span><span class="grow"><span style="font-size:15px">${esc(x.name)}</span>${x.ta?' <span class="sm" style="color:var(--muted,#777)">· TA</span>':""}${assistBox(ou,x)}</span><span class="st ${isReady(x)?'ok':'warn'}">${stuLabel(x)}</span></li>`).join("") || `<li class="d">No students on the Brightspace roster.</li>`}</ul>
+      <ul class="list">${[...s.missing, ...c.students.filter(isReady)].map(x=>`<li><span class="dot ${isReady(x)?'ok':'warn'}"></span><span class="grow"><span style="font-size:15px">${esc(x.name)}${x.ta?' <span class="tatag" title="Teaching assistant: locked during exams like a student">TA</span>':""}</span>${assistBox(ou,x)}</span><span class="st ${isReady(x)?'ok':'warn'}">${stuLabel(x)}</span></li>`).join("") || `<li class="d">No students on the Brightspace roster.</li>`}</ul>
     </section>
   </div>`;
 }
@@ -999,7 +1001,7 @@ function viewWelcome(menu){
     <div>${hd("Once")}<ol class="wsteps" style="${ol}">
       <li><b>Add LOCKqz to ${B}.</b></li>
       <li><b>Open Brightspace in ${B} and sign in.</b> Your classes appear here.</li>
-      <li><b>Email your students.</b> They install LOCKqz once.</li>
+      <li><b>Email your students.</b> They install LOCKqz once. Your TAs too: LOCKqz locks them like students.</li>
     </ol></div>
     <div>${hd("Each exam")}<ol class="wsteps" style="${ol}">
       <li><b>Make the quiz in Brightspace, in ${B}. Click Save.</b></li>
