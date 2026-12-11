@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-11 05:55 PT — 01UUDg7a9z: copyright notice (LICENSE, app/cloudflare/package.json, package-lock.json, app/README.md).
 
 ## Recently finished
 - 2026-12-02 05:35 PT — 01UUDg7boa: a switch on past exams, for a make-up (owner, 2 Dec): on the class page every past exam has the same switch as any exam ("Make-up?" when off, what it is for on hover; its record "was protected" stays beside the date; an exam another exam tool runs has none); switched on, the next Sync puts LOCKqz's password on it and the student's computer is handed it after the exam's end; the past list stays open across redraws. Server: a make-up attempt (a lock that began after the exam's scheduled end, its attempt page seen on that computer) is held until it is turned in, like any attempt; a look at a past exam's start page still ends when the page is left. test_makeup.mjs (31, real Chromium), test_protected_history. No app or extension change. No files held.
