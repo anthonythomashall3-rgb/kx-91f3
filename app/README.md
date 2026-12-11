@@ -1,5 +1,7 @@
 # LOCKqz
 
+Copyright (c) 2026 Anthony Hall. All rights reserved. Proprietary: see [LICENSE](../LICENSE).
+
 Blocks all AI on a student's computer while a designated Brightspace quiz is open, then
 restores it when the quiz ends. Open-note: files, notes and ordinary websites stay available.
 

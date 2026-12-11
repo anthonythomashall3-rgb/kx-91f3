@@ -1,14 +1,15 @@
 {
   "name": "cloudflare",
   "version": "1.0.0",
+  "private": true,
   "description": "Cloudflare Pages site + Pages Function API + D1 database.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Anthony Hall",
+  "license": "UNLICENSED",
   "type": "commonjs",
   "devDependencies": {
     "wrangler": "^4.151.1"
