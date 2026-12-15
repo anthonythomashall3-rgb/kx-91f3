@@ -1,7 +1,7 @@
 // The dashboard's "Sync now" button, end to end in a REAL Chromium: the real dashboard page and the real
 // sync.js, served at their real addresses (prof.lockqz.pages.dev, brightspace.usc.edu) by request
 // interception, the REAL LOCKqz API on an in-memory database, and a simulated Brightspace API.
-//   W1 first visit: the welcome page (3 steps, exam-day rule, how it works); "Got it" -> home, and never again
+//   W1 first visit: the guided set-up (step 1 of 3 with its exact clicks); "Skip for now" -> home, and never again
 //   S1 no extension and no Sync tab -> Sync now shows the one setup step (Add LOCKqz to Chrome); no tab opens,
 //      no bookmark anywhere
 //   S2 an OLD Sync bookmark still open in Brightspace keeps working (nobody is cut off mid-semester)
@@ -119,15 +119,12 @@ await dash.goto("https://prof.lockqz.pages.dev/dashboard");
 console.log("W1 first visit: the welcome page");
 await dash.waitForSelector("text=Welcome to LOCKqz", { timeout: 15000 });
 const wt = await dash.innerText("#app");
-check("welcome: what LOCKqz does, in one line", /Blocks AI on students' computers during your Brightspace exams\./.test(wt), wt.slice(0, 200));
-check("welcome: instructions only - no buttons, no links (owner 29 Oct)", !/chromewebstore/.test(wt) && await dash.evaluate(() => !document.querySelector(".wel a, .wel .btn:not([onclick*=welcomeDone])")), wt);
-check("welcome: the 3 steps (add to Chrome, open Brightspace, email students)", /Add LOCKqz to Chrome\./.test(wt) && /Open Brightspace in Chrome and sign in\./.test(wt) && /Email your students\./.test(wt), wt);
-check("welcome: exam day (this test runs with the gate off, no class synced yet): nothing to do", /EXAM DAY\s+Nothing to do\. Students click Start Quiz\. AI stays off until they submit\./.test(wt) && !/Keep Chrome open/.test(wt), wt);
-check("welcome: once, each exam, exam day - and still short", /ONCE[\s\S]*EACH EXAM[\s\S]*EXAM DAY/.test(wt) && /Make the quiz in Brightspace, in Chrome\. Click Save\./.test(wt) && !/How it works/.test(wt) && wt.length < 1200, wt.length);
-check("welcome: no bookmark", !/bookmark/i.test(wt));
-await dash.click("button:has-text('Got it')");
+check("guided set-up: step 1 of 3, Add LOCKqz to Chrome, one big button to the store", /Step 1 of 3/.test(wt) && /Step 1: Add LOCKqz to Chrome/.test(wt) && await dash.evaluate(() => /chromewebstore\.google\.com\/detail\//.test((document.querySelector(".wz a.btn.big") || {}).href || "")), wt);
+check("guided set-up: the exact clicks (Add to Chrome, Add extension), and it moves on by itself", /Click Add to Chrome\./.test(wt) && /Click Add extension\./.test(wt) && /goes to step 2 by itself/.test(wt), wt);
+check("guided set-up: one step at a time (steps 2 and 3 not shown yet), no bookmark", !/Step 2:/.test(wt) && !/Step 3:/.test(wt) && !/bookmark/i.test(wt) && wt.length < 700, wt.length);
+await dash.click("button:has-text('Skip for now')");
 await dash.waitForSelector("text=Set up — 0 of 3 done", { timeout: 15000 });
-check("Got it -> home with the Set-up checklist (step 1: Add LOCKqz to Chrome)", !(await dash.isVisible("text=Welcome to LOCKqz")) && /Add LOCKqz to Chrome/.test(await dash.innerText("#app")));
+check("Skip for now -> home with the Set-up checklist (step 1: Add LOCKqz to Chrome)", !(await dash.isVisible("text=Welcome to LOCKqz")) && /Add LOCKqz to Chrome/.test(await dash.innerText("#app")));
 await dash.reload(); await dash.waitForSelector("text=Set up — 0 of 3 done", { timeout: 15000 });
 check("never again after a reload", !(await dash.isVisible("text=Welcome to LOCKqz")));
 

@@ -46,7 +46,10 @@ const man = JSON.parse(readFileSync(join(APP, "extension-prof", "manifest.json")
 check("Firefox id set for Mozilla signing", man.browser_specific_settings?.gecko?.id === "prof@lockqz.app");
 const dep = readFileSync(join(CF, "deploy.sh"), "utf8"), dash = readFileSync(join(CF, "public", "dashboard.html"), "utf8");
 check("deploy.sh turns on the signed Firefox install when the .xpi is on the site", dep.includes("lockqz-prof-firefox.xpi") && dep.includes("s/const FF_XPI = false;/const FF_XPI = true;/"));
-check("dashboard: Firefox button = the .xpi (Continue to Installation -> Add) when signed, else the zip", dash.includes("const FF_XPI = false;") && dash.includes('BROWSER === "firefox" && FF_XPI ? INSTALL + "/download/lockqz-prof-firefox.xpi"') && dash.includes("<b>Continue to Installation</b> → <b>Add</b>"));
+check("dashboard: Firefox button = the .xpi (Continue to Installation -> Add) when signed, else the zip", dash.includes("const FF_XPI = false;") && dash.includes('BROWSER === "firefox" ? AMO_URL || (FF_XPI ? INSTALL + "/download/lockqz-prof-firefox.xpi" : "")') && dash.includes("<b>Continue to Installation</b> → <b>Add</b>"));
+check("dashboard: Firefox asks Mozilla whether LOCKqz is listed, and then links Mozilla's page (Add to Firefox -> Add)", dash.includes('fetch("https://addons.mozilla.org/api/v5/addons/addon/prof@lockqz.app/")') && dash.includes('d.status === "public"') && dash.includes('["Click <b>Add to Firefox</b>.", "Click <b>Add</b>."]'));
+check("dashboard: the Firefox package installs from the same tab (no new tab), and that tab is never reloaded under Firefox's install box", dash.includes('const XPI_HERE = () => BROWSER === "firefox" && !AMO_URL;') && dash.includes('${XPI_HERE() ? "" : ` target="_blank" rel="noopener"`}') && dash.includes('if (EXTCLICK && !XPI_HERE() && !EXT()'));
+check("Mozilla listing: each new version goes to addons.mozilla.org too (listed, no update_url, version.1)", cws.includes("node app/extension-prof/amo-listed.mjs submit") && /m\.version = LVER; delete m\.browser_specific_settings\.gecko\.update_url;/.test(readFileSync(join(APP, "extension-prof", "amo-listed.mjs"), "utf8")));
 
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

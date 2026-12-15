@@ -170,8 +170,8 @@ else {
   { const { ctx, pg } = await open(UA.chrome, { welcomed: false });
     const w1 = await pg.innerText("body"), m1 = await pg.$(".lqwel");
     check("'Welcome to LOCKqz' first, without the test-run welcome on top", /Welcome to LOCKqz/.test(w1) && !m1);
-    await pg.click("button:has-text('Got it')"); await pg.waitForTimeout(800);
-    check("after 'Got it': the test-run welcome", !!(await pg.$(".lqwel")));
+    await pg.click("button:has-text('Skip for now')"); await pg.waitForTimeout(800);
+    check("after 'Skip for now': the test-run welcome", !!(await pg.$(".lqwel")));
     await ctx.close(); }
   await browser.close();
 }

@@ -37,14 +37,13 @@ check("'choose what students can use': the pill under each protected exam opens 
 check("'switch an exam off to allow AI': each exam has its own switch", /aria-label="Protect this exam"/.test(DASH));
 check("'check they say Ready': the student's label", /const stuLabel = x => isReady\(x\) \? "Ready"/.test(DASH));
 check("'Students without LOCKqz can't open the exam': the same rule the home page states", /Students without LOCKqz cannot open a protected exam\./.test(DASH));
-check("'Email your students': the set-up card's button", /onclick="emailAll\(this\)">Email students<\/button>/.test(DASH));
-check("exam day under the gate: the same rule as the connection page", /Keep \$\{B\} open and signed in to Brightspace until the exam ends\./.test(DASH));
+check("'Email your students': the set-up card's button and the guided step's", /onclick="emailAll\(this\)">Email students<\/button>/.test(DASH) && /onclick="emailAll\(this\)">Email my students<\/button>/.test(DASH));
+check("exam day under the gate: the same rule as the connection page", /keep \$\{B\} open and signed in to Brightspace until the exam ends\./.test(DASH));
 check("a new professor's /bs answer (no classes) carries the settings the steps depend on",
   /if \(!cs\.length\) return json\(\{ mail_on: mailOn\(env\), auto_gate: gateRequired\(\), remind_3h: remind3h\(env\), rules_on: rulesOn\(env\), courses: \[\] \}\);/.test(ROUTE));
 
 console.log("H5 the same steps on Brightspace's quiz pages and in the popup");
-check("card: each exam's two steps", CBS.includes("<li>Make the quiz as usual. Click <b>Save</b>.</li><li>LOCKqz protects it within a minute. No password needed.</li>"));
-check("card: the options are on the dashboard", CBS.includes("Optional, on your dashboard: choose what students can use, or switch an exam off to allow AI."));
+check("card: the one rule, in one line", CBS.includes("<b>Make the quiz as usual. Click Save. That's it.</b>") && CBS.includes("LOCKqz protects it within a minute. No password needed."));
 check("card: exam day, both settings", CBS.includes('"keep this browser open on Brightspace until the exam ends."') && CBS.includes('"nothing to do. Students click Start Quiz."'));
 check("card: Open dashboard and All steps (the dashboard's How LOCKqz works)", /href="\$\{dash\}"[^>]*>Open dashboard<\/a><a href="\$\{dash\}#welcome"[^>]*>All steps<\/a>/.test(CBS));
 check("card: on the quiz list, new quiz and editor, never the grading pages", /const HELPQ = QUIZ && !\/\\\/d2l\\\/lms\\\/quizzing\\\/admin\\\/mark\\\/\/i\.test\(location\.pathname\)/.test(CBS));
@@ -53,7 +52,7 @@ check("card: closed once, it stays a small button (remembered)", /api\.storage\.
 check("card: says when this page's exam is protected", /&#10003; This exam is protected\./.test(CBS));
 check("popup: How LOCKqz works opens the dashboard's steps", /id="howto"[^>]*>How LOCKqz works<\/a>/.test(POPH) && /\$\("howto"\)\.onclick = e => \{ e\.preventDefault\(\); api\.tabs\.create\(\{ url: base\(\) \+ "\/#welcome" \}\)/.test(POPJ));
 const ver = JSON.parse(readFileSync(join(EXT, "manifest.json"), "utf8")).version, [x, y, z] = ver.split(".").map(Number);
-check("extension version 1.0.19 or later (the stores take the change)", x > 1 || (x === 1 && (y > 0 || z >= 19)), ver);
+check("extension version 1.0.21 or later (the stores take the change)", x > 1 || (x === 1 && (y > 0 || z >= 21)), ver);
 for (const pkg of ["lockqz-prof-chromium.zip", "lockqz-prof-firefox.zip"]) {
   const un = f => { try { return execFileSync("unzip", ["-p", join(EXT, "dist", pkg), f]).toString(); } catch { return ""; } };
   check(`${pkg}: carries the card, the popup link and this version`, un("content-bs.js") === CBS && un("popup.html") === POPH && un("popup.js") === POPJ && JSON.parse(un("manifest.json") || "{}").version === ver);
@@ -112,8 +111,9 @@ check("/bs for a professor with no classes: gate off, rules on, no classes", bs0
 
 const LQ_JS = readFileSync(join(CF, "public", "lq.js"));
 const browser = await chromium.launch();
-async function open(ua, hash = "", welcomed = false) {
+async function open(ua, hash = "", welcomed = false, ext = false) {
   const ctx = await browser.newContext(ua ? { userAgent: ua } : {});
+  if (ext) await ctx.addInitScript(() => { if (location.host === "professor.lockqz.com") document.addEventListener("readystatechange", () => { document.documentElement.dataset.lqzExt = "1.0.21"; }, { once: true }); });
   await ctx.addInitScript(([t, w]) => { if (location.host === "professor.lockqz.com") { localStorage.setItem("lockqz_token", t); localStorage.setItem("lockqz_tour_newprof@usc.edu", "1"); if (w) localStorage.setItem("lockqz_welcome_newprof@usc.edu", "1"); } }, [PROF, welcomed]);
   await ctx.route("**/*", async route => {
     const req = route.request(), u = new URL(req.url());
@@ -133,51 +133,88 @@ async function open(ua, hash = "", welcomed = false) {
 }
 const at = (t, a, b) => t.indexOf(a) >= 0 && t.indexOf(a) < t.indexOf(b);
 
-console.log("H1 a new professor's first page, with the live settings");
+console.log("H1 a new professor's first page: the guided set-up, one step at a time");
 {
   const { ctx, pg, errs, txt } = await open();
   const t = await txt();
-  check("titled Welcome to LOCKqz, with what LOCKqz does", /^Welcome to LOCKqz\s+Blocks AI on students' computers during your Brightspace exams\./.test(t), t.slice(0, 120));
-  check("three parts in order: Once, Each exam, Exam day", at(t, "ONCE", "EACH EXAM") && at(t, "EACH EXAM", "EXAM DAY"), t);
-  check("once: add LOCKqz to Chrome, open Brightspace and sign in, email students",
-    /1\.?\s*Add LOCKqz to Chrome\.\s+2\.?\s*Open Brightspace in Chrome and sign in\. Your classes appear here\.\s+3\.?\s*Email your students\. They install LOCKqz once\./.test(t) ||
-    (/Add LOCKqz to Chrome\./.test(t) && /Open Brightspace in Chrome and sign in\. Your classes appear here\./.test(t) && /Email your students\. They install LOCKqz once\./.test(t) && at(t, "Add LOCKqz", "Open Brightspace") && at(t, "Open Brightspace", "Email your students")), t);
-  check("each exam: make the quiz in Chrome, click Save; that's it", /Make the quiz in Brightspace, in Chrome\. Click Save\./.test(t) && /That's it\. LOCKqz protects it within a minute\. The class page says Protected\./.test(t), t);
-  check("each exam: no password, and none for students", /No password needed\. Don't give students one: LOCKqz enters its own\./.test(t), t);
-  check("each exam: the two choices, on the class page", /Optional, on the class page: choose what students can use, or switch an exam off to allow AI\./.test(t), t);
-  check("exam day: nothing to do (one password per exam on the live site)", /EXAM DAY\s+Nothing to do\. Students click Start Quiz\. AI stays off until they submit\./.test(t) && !/Keep Chrome open/.test(t), t);
-  check("exam day: students without LOCKqz are kept out; check Ready first", /Students without LOCKqz can't open the exam\. Before it, check they say Ready on the class page\./.test(t), t);
-  check("instructions only: no link, one button (Got it)", await pg.evaluate(() => !document.querySelector(".wel a") && [...document.querySelectorAll(".wel button")].map(b => b.textContent.trim()).join("|") === "Got it"));
-  check("short", t.length < 1200, t.length);
+  check("Welcome to LOCKqz, step 1 of 3", /^Welcome to LOCKqz · Step 1 of 3/.test(t), t.slice(0, 80));
+  check("step 1: Add LOCKqz to Chrome, a big red button to the Chrome Web Store", /Step 1: Add LOCKqz to Chrome/.test(t) && /chromewebstore\.google\.com\/detail\//.test(await pg.getAttribute(".wz a.btn.big", "href")), t);
+  check("step 1: the exact clicks, in order", at(t, "Click the red button.", "Click Add to Chrome.") && at(t, "Click Add to Chrome.", "Click Add extension.") && /If Chrome warns, click Continue to install\./.test(t), t);
+  await pg.screenshot({ path: "/tmp/step1.png" });
+  check("step 1: it moves on by itself", /This page goes to step 2 by itself when\s+LOCKqz\s+is added\./.test(t), t);
+  check("only this step (no step 2 or 3 yet), short, a way to skip", !/Step 2:|Step 3:/.test(t) && t.length < 500 && /Skip for now/.test(t), t.length);
   check("the words professors see say professor, never teacher", !/teacher/i.test(t));
-  await pg.click("button:has-text('Got it')");
-  check("Got it: the home page", await pg.waitForSelector("text=Set up", { timeout: 15000 }).then(() => true, () => false) && !(await pg.$(".wel")));
-  console.log("H2 How LOCKqz works in the menu");
+  console.log("H2 LOCKqz added: step 2, then classes: step 3, then emailed: done");
+  await pg.evaluate(() => { document.documentElement.dataset.lqzExt = "1.0.21"; window.postMessage({ lqz: "ext-hello", lqzExt: 1 }, location.origin); });
+  await pg.waitForSelector("text=Step 2: Sign in to Brightspace", { timeout: 10000 });
+  const t2 = await txt();
+  check("step 2: Open Brightspace, sign in, come back; classes show up by themselves", /Step 2 of 3/.test(t2) && /Open Brightspace/.test(t2) && at(t2, "Click the red button.", "Sign in to Brightspace as usual.") && at(t2, "Sign in to Brightspace as usual.", "Come back to this tab.") && /Your classes show up here by themselves/.test(t2), t2);
+  check("step 2 asks LOCKqz again every 10 s for the classes (the wait has a timer)", await pg.evaluate(() => !!WZPOLL));
+  await pg.evaluate(() => { BS = Object.assign({}, BS, { courses: [{ ou: "1", name: "FBE 400", students: [{ email: "s@usc.edu" }], quizzes: [] }] }); route(); });
+  const t3 = await txt();
+  check("step 3: Tell your students, one button, then Send", /Step 3 of 3/.test(t3) && /Step 3: Tell your students/.test(t3) && /Email my students/.test(t3) && /Click Send\./.test(t3), t3);
+  await pg.evaluate(() => { BS.courses[0].mailed_at = "2026-12-15T00:00:00Z"; route(); });
+  const t4 = await txt();
+  check("done: the one rule for every exam", /You're all set/.test(t4) && /For every exam: make the quiz in Brightspace and click Save\. That's it\./.test(t4) && /No password needed\./.test(t4), t4);
+  check("done: exam day with the live settings is nothing to do; Ready on the class page", /Exam day: nothing to do\./.test(t4) && !/keep Chrome open/i.test(t4) && /The class page shows who is Ready\. There you can also choose what students can use\./.test(t4), t4);
+  await pg.click("button:has-text('Go to my classes')"); 
+  check("Go to my classes: the home page", await pg.waitForSelector("h2.eyebrow", { timeout: 15000 }).then(() => true, () => false) && !(await pg.$(".wel")));
   await pg.click("#menu summary"); await pg.click("#menu button:has-text('How LOCKqz works')");
   await pg.waitForSelector(".wel h1", { timeout: 15000 });
-  const t2 = await txt();
-  check("titled How LOCKqz works, the same steps", /^How LOCKqz works/.test(t2) && t2.replace(/^How LOCKqz works/, "") === t.replace(/^Welcome to LOCKqz/, ""), t2.slice(0, 80));
-  check("its address is #welcome", new URL(pg.url()).hash === "#welcome", pg.url());
+  check("How LOCKqz works in the menu: the same guide, at #welcome", /^How LOCKqz works · Done/.test(await txt()) && new URL(pg.url()).hash === "#welcome", await txt());
   check("no page errors", errs.length === 0, errs.join(" | "));
   await ctx.close();
   const o2 = await open(undefined, "#welcome", true);
-  check("the address #welcome (the extension's All steps) opens it, after the first visit too", /^How LOCKqz works/.test(await o2.txt()));
+  check("the address #welcome (the extension's All steps) opens it, after the first visit too", /^How LOCKqz works · Step 1 of 3/.test(await o2.txt()));
   await o2.ctx.close();
 }
 
-console.log("H3 other settings, other words");
+console.log("H3 other settings and browsers, other words");
 {
   env.REQUIRE_GATE = "1"; env.RULES_ON = "0";
-  const { ctx, txt } = await open(undefined, "#welcome", true);
+  const { ctx, pg, txt } = await open(undefined, "#welcome", true, true);
+  await pg.evaluate(() => { BS = Object.assign({}, BS, { courses: [{ ou: "1", name: "FBE 400", students: [], quizzes: [], mailed_at: "x" }] }); route(); });
   const t = await txt();
-  check("gate on: exam day says keep Chrome open and signed in", /EXAM DAY\s+Keep Chrome open and signed in to Brightspace until the exam ends\./.test(t) && !/Nothing to do/.test(t), t);
-  check("exam rules off: only the switch is offered", /Optional, on the class page: switch an exam off to allow AI\./.test(t) && !/choose what students can use/.test(t), t);
+  check("gate on: exam day says keep Chrome open and signed in", /Exam day: keep Chrome open and signed in to Brightspace until the exam ends\./.test(t) && !/nothing to do/.test(t), t);
+  check("exam rules off: no 'choose what students can use'", !/choose what students can use/.test(t), t);
   await ctx.close();
   env.REQUIRE_GATE = live("REQUIRE_GATE"); env.RULES_ON = live("RULES_ON");
   const edge = await open("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0", "#welcome", true);
   const e = await edge.txt();
-  check("Edge: the steps name Edge", /Add LOCKqz to Edge\./.test(e) && /Open Brightspace in Edge and sign in\./.test(e) && /Make the quiz in Brightspace, in Edge\. Click Save\./.test(e) && !/Chrome/.test(e), e);
+  check("Edge: Add LOCKqz to Edge, allow other stores, then Add extension", /Step 1: Add LOCKqz to Edge/.test(e) && /Allow extensions from other stores/.test(e) && /Add extension/.test(e), e);
   await edge.ctx.close();
+  const ff = await open("Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0", "#welcome", true);
+  const f = await ff.txt();
+  // This copy of the page has FF_XPI false (deploy.sh turns it on): Firefox is told to use Chrome; with it on:
+  check("Firefox before the signed package is on the site: use Chrome", /Open this page in Chrome/.test(f), f);
+  await ff.ctx.close();
+}
+{
+  const DASH2 = DASH.replace("const FF_XPI = false;", "const FF_XPI = true;");
+  const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0" });
+  let amo = 404;
+  await ctx.addInitScript(t => { if (location.host === "professor.lockqz.com") { localStorage.setItem("lockqz_token", t); localStorage.setItem("lockqz_welcome_newprof@usc.edu", "1"); } }, PROF);
+  await ctx.route("**/*", async route => {
+    const req = route.request(), u = new URL(req.url());
+    if (u.host === "addons.mozilla.org") return route.fulfill(amo === 200 ? { status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ status: "public", url: "https://addons.mozilla.org/en-US/firefox/addon/lockqz-for-professors/", current_version: { version: "1.0.21.1" } }) } : { status: 401, headers: { "Access-Control-Allow-Origin": "*" }, body: "{}" });
+    if ((u.host === "lockqz.pages.dev" || u.host === "lockqz.com") && u.pathname.startsWith("/api/")) {
+      const h = { ...req.headers() }; delete h["content-length"];
+      const r = await onRequest({ request: new Request(req.url().replace("://lockqz.com/", "://lockqz.pages.dev/"), { method: req.method(), headers: h, body: ["GET", "HEAD", "OPTIONS"].includes(req.method()) ? undefined : req.postDataBuffer() }), env });
+      return route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) });
+    }
+    if (u.host === "professor.lockqz.com" && u.pathname === "/") return route.fulfill({ status: 200, contentType: "text/html", body: DASH2 });
+    if (u.host === "professor.lockqz.com" && u.pathname === "/lq.js") return route.fulfill({ status: 200, contentType: "application/javascript", body: LQ_JS });
+    return route.fulfill({ status: 204, body: "" });
+  });
+  const pg = await ctx.newPage(); await pg.goto("https://professor.lockqz.com/#welcome"); await pg.waitForSelector(".wel h1", { timeout: 15000 }); await pg.waitForTimeout(500);
+  const f = await pg.innerText(".wel"), a = await pg.$(".wz a.btn.big");
+  check("Firefox (signed package): Step 1 names Firefox and the exact box (Continue to Installation, then Add)", /Step 1: Add LOCKqz to Firefox/.test(f) && at(f, "Click the red button.", "Click Continue to Installation.") && at(f, "Continue to Installation", "Click Add."), f);
+  check("Firefox: the red button is the signed package, opened in this same tab", /lockqz\.com\/download\/lockqz-prof-firefox\.xpi$/.test(await a.getAttribute("href")) && !(await a.getAttribute("target")), await a.getAttribute("href"));
+  await pg.close(); amo = 200;
+  const pg2 = await ctx.newPage(); await pg2.goto("https://professor.lockqz.com/#welcome"); await pg2.waitForSelector("text=Click Add to Firefox.", { timeout: 15000 }).catch(() => {});
+  const f2 = await pg2.innerText(".wel"), a2 = await pg2.$(".wz a.btn.big");
+  check("Firefox once Mozilla lists LOCKqz: the button is Mozilla's add-on page (Add to Firefox, Add), no Continue to Installation", /addons\.mozilla\.org\/en-US\/firefox\/addon\/lockqz-for-professors\//.test(await a2.getAttribute("href")) && /Click Add to Firefox\./.test(f2) && !/Continue to Installation/.test(f2), f2);
+  await ctx.close();
 }
 await browser.close();
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);

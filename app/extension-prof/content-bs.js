@@ -199,8 +199,7 @@
     help.innerHTML = `<div style="background:${RED};color:#fff;padding:10px 14px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px">${SHIELD("#fff", 18)}LOCKqz<button type="button" id="lqz-help-x" aria-label="Close" style="margin-left:auto;border:0;background:none;color:#fff;font:inherit;font-weight:400;font-size:16px;line-height:1;cursor:pointer;padding:0 2px">&#10005;</button></div>` +
       `<div style="padding:12px 14px">` +
       (prot ? `<div id="lqz-help-prot" style="color:#1a7f37;font-weight:700;margin-bottom:8px">&#10003; This exam is protected.</div>` : "") +
-      `<b>Each exam</b><ol style="margin:4px 0 8px;padding-left:20px"><li>Make the quiz as usual. Click <b>Save</b>.</li><li>LOCKqz protects it within a minute. No password needed.</li></ol>` +
-      `<div style="color:#5c5952;font-size:13px">Optional, on your dashboard: choose what students can use, or switch an exam off to allow AI.</div>` +
+      `<div style="font-size:15px"><b>Make the quiz as usual. Click Save. That's it.</b></div><div style="margin-top:4px">LOCKqz protects it within a minute. No password needed.</div>` +
       `<div style="margin-top:8px"><b>Exam day:</b> ${day}</div>` +
       `<div style="margin-top:10px;display:flex;gap:16px"><a href="${dash}" target="_blank" rel="noopener" style="color:${RED};font-weight:700">Open dashboard</a><a href="${dash}#welcome" target="_blank" rel="noopener" style="color:${RED};font-weight:700">All steps</a></div></div>`;
     help.querySelector("#lqz-help-x").onclick = () => { try { api.storage.local.set({ howto: "min" }); } catch {} drawHelp(false); };

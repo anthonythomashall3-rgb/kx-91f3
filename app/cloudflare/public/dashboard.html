@@ -42,6 +42,12 @@
   .setup .t{font-size:16px;font-weight:700}.setup .d{font-size:13px;color:var(--mute);line-height:1.4}.setup .d b{font-weight:600;color:var(--ink)}
   .setup .step>.t{margin-top:auto}.setup .step>:last-child{margin-top:auto}.setup .step .btn{margin-bottom:0}
   .setup .step.done{border-color:var(--ok);background:#f1faf3}.setup .step.done .num{background:var(--ok)}.setup .ok{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 0;font-size:14px;font-weight:600;color:var(--ok)}.setup .ok .ck{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--ok);color:#fff;font-size:22px;font-weight:700}
+  .wz{max-width:560px;margin-left:auto;margin-right:auto;display:flex;flex-direction:column;gap:18px}
+  .wz .wzbar{display:flex;align-items:center;gap:8px}.wz .wzbar .wd{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;background:var(--line);color:var(--mute)}
+  .wz .wzbar .wd.on{background:var(--usc);color:#fff}.wz .wzbar .wd.done{background:var(--ok);color:#fff}.wz .wzbar .wl{flex:1;height:2px;background:var(--line)}.wz .wzbar .wl.done{background:var(--ok)}
+  .wz h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}.wz .btn.big{font-size:18px;padding:14px 26px;min-height:54px;align-self:flex-start}
+  .wz ol.clicks{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px}.wz .wait{display:flex;align-items:center;gap:10px;margin:0;color:var(--mute)}
+  .wz .rule{font-size:18px;margin:0}.wz .skip{align-self:flex-start;background:none;border:0;padding:0;color:var(--mute);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
   .lqtoast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9500;background:#1a1a1a;color:#fff;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3)}
   .cls .nx{font-size:13px;color:var(--mute);margin-top:4px}.cls .rem{font-size:12px;color:var(--faint);display:flex;align-items:center;gap:6px;margin-top:10px}
   .cls{display:flex;flex-direction:column;gap:20px}
@@ -335,7 +341,7 @@ function busy(){ const a=$("app"), f=document.activeElement;
   return [...a.querySelectorAll("input")].some(i => i.value !== i.defaultValue); }
 const shown = () => document.visibilityState !== "hidden";
 let LAST = Date.now();
-async function autoRefresh(){ if(!shown() || !["","class","connect"].includes(viewName())) return;
+async function autoRefresh(){ if(!shown() || !["","class","connect","welcome"].includes(viewName())) return;
   LAST = Date.now(); const [b,m] = await Promise.all([get("/bs"), ME.verified && !ME.admin ? {} : get("/me")]); LOADERR = b.error || "";
   if(m.email) ME = m;   // an unverified professor's banner clears once their Sync verifies them; the admin's clock note stays current
   if(!b.error) BS = b.courses ? b : { courses: [] };
@@ -391,14 +397,26 @@ const BROWSER = (() => { const u = navigator.userAgent || ""; return MOBILE ? "o
 const pl = (n, w) => `${n} ${w}${n === 1 ? "" : /(s|sh|ch|x|z)$/.test(w) ? "es" : "s"}`;   // 2 students, 2 addresses
 const BROWSER_NAME = { edge: "Edge", firefox: "Firefox", chrome: "Chrome", other: "Chrome" }[BROWSER];
 const EXT_FROM_STORE = () => !!EXT_STORE[BROWSER.toUpperCase()];
-const EXT_URL = () => EXT_STORE[BROWSER.toUpperCase()] || (BROWSER === "firefox" && FF_XPI ? INSTALL + "/download/lockqz-prof-firefox.xpi" : "") || EXT_ZIP[BROWSER] || EXT_ZIP.other;
+// Firefox: Mozilla's own add-on page once LOCKqz is listed there (one click, no "Continue to Installation"); asked
+// of Mozilla on Firefox only, so it switches by itself the day the listing is public. Until then the signed .xpi.
+let AMO_URL = "";
+if (BROWSER === "firefox" && typeof fetch === "function") fetch("https://addons.mozilla.org/api/v5/addons/addon/prof@lockqz.app/").then(r => r.ok ? r.json() : null)
+  .then(d => { if (d && d.status === "public" && d.current_version && /^https:\/\/addons\.mozilla\.org\//.test(d.url || "")) { AMO_URL = d.url; if (ME && !busy() && ["", "connect", "welcome"].includes(viewName())) route(); } }).catch(() => {});
+const EXT_URL = () => EXT_STORE[BROWSER.toUpperCase()] || (BROWSER === "firefox" ? AMO_URL || (FF_XPI ? INSTALL + "/download/lockqz-prof-firefox.xpi" : "") : "") || EXT_ZIP[BROWSER] || EXT_ZIP.other;
+// Exactly what the professor clicks after the red button, in their browser (the guided set-up and the home card).
+const EXT_HOW = () => BROWSER === "firefox" ? (AMO_URL ? ["Click <b>Add to Firefox</b>.", "Click <b>Add</b>."] : FF_XPI ? ["A small box pops up at the top left. Click <b>Continue to Installation</b>.", "Click <b>Add</b>."] : [])
+  : BROWSER === "edge" ? ["At the top, click <b>Allow extensions from other stores</b>, then <b>Allow</b>.", "Click <b>Get</b> (or <b>Add to Chrome</b>), then <b>Add extension</b>."]
+  : BROWSER === "chrome" ? ["Click <b>Add to Chrome</b>.", "Click <b>Add extension</b>. If Chrome warns, click <b>Continue to install</b>."] : [];
+// The button. Firefox installs a package from this very tab (a new tab would leave its install box behind).
+const XPI_HERE = () => BROWSER === "firefox" && !AMO_URL;
+const EXTA = (label, cls) => `<a class="${cls}" href="${esc(EXT_URL())}"${XPI_HERE() ? "" : ` target="_blank" rel="noopener"`}>${label}</a>`;
 const EXT_PAGE = { edge: "edge://extensions", firefox: "about:debugging#/runtime/this-firefox", chrome: "chrome://extensions", other: "chrome://extensions" }[BROWSER];
 // Safari (and anything else): LOCKqz's extension is for Chrome, Edge and Firefox.
 const GET_CHROME = `<a class="btn prime" href="https://www.google.com/chrome/" target="_blank" rel="noopener">Get Chrome</a>`;
 const OTHER_TXT = () => MOBILE ? "Open this page on your computer, in Chrome." : "Open this page in Chrome.";
 const EXTBTN = () => BROWSER === "other" ? `<span>${OTHER_TXT()}</span>${MOBILE ? "" : " " + GET_CHROME}` :
-  `<a class="btn prime" href="${esc(EXT_URL())}" target="_blank" rel="noopener">Add LOCKqz to ${BROWSER_NAME}</a>` +
-  (BROWSER === "firefox" && FF_XPI ? `<span class="muted" style="display:block;margin-top:6px;font-size:13px"><b>Continue to Installation</b> → <b>Add</b>.</span>` :
+  EXTA(`Add LOCKqz to ${BROWSER_NAME}`, "btn prime") +
+  (BROWSER === "firefox" && (FF_XPI || AMO_URL) ? `<span class="muted" style="display:block;margin-top:6px;font-size:13px">${AMO_URL ? "<b>Add to Firefox</b> → <b>Add</b>." : "A box pops up at the top left: <b>Continue to Installation</b> → <b>Add</b>."}</span>` :
    EXT_FROM_STORE() ? `<span class="muted" style="display:block;margin-top:6px;font-size:13px">${BROWSER === "edge" ? "<b>Allow extensions from other stores</b> → " : ""}<b>Add to Chrome</b> → <b>Add extension</b>. If Chrome warns, click <b>Continue to install</b>.</span>` : `<span class="muted" style="display:block;margin-top:6px;font-size:13px">Unzip it, open <b>${EXT_PAGE}</b>, turn on Developer mode, click <b>${BROWSER === "firefox" ? "Load Temporary Add-on" : "Load unpacked"}</b> and pick the folder.</span>`);
 function syncMsg(t, help = false){ SYNCMSG = t; SYNCHELPON = help; document.querySelectorAll(".syncst").forEach(e => e.innerHTML = syncHtml(t) + (help ? SYNCHELP() : "")); }
 function askSync(w){ BS_ORIGINS.forEach(o => { try { w.postMessage({ lqz: "sync" }, o); } catch {} }); }
@@ -441,7 +459,7 @@ window.addEventListener("message", async e => {
   const fromExt = e.source === window && e.origin === location.origin && e.data.lqzExt === 1;   // relayed by the extension
   if (!fromExt && !BS_ORIGINS.includes(e.origin)) return;
   const m = e.data, src = fromExt ? null : e.source;
-  if (fromExt && m.lqz === "ext-hello") { postKey(); if (shown() && ME && !busy() && ["", "connect"].includes(viewName())) route(); autoPush(); return; }   // the set-up step "Add LOCKqz" goes the moment the extension is here
+  if (fromExt && m.lqz === "ext-hello") { postKey(); if (shown() && ME && !busy() && ["", "connect", "welcome"].includes(viewName())) route(); autoPush(); return; }   // the set-up step "Add LOCKqz" goes the moment the extension is here
   if (m.lqz === "hello") { if (src) BSWIN = src; return; }
   // A switch flipped on the Sync panel: show it here at once.
   // (also the Sync's quick first step: a change from here is in Brightspace)
@@ -618,8 +636,8 @@ function setupBlock(){
   if (done === 3) return "";
   const card = (i, t, d, act) => `<div class="step${steps[i] ? " done" : ""}"><span class="num">${steps[i] ? "✓" : i + 1}</span><span class="t">${t}</span><span class="d">${d}</span>${steps[i] ? `<span class="ok"><span class="ck" aria-hidden="true">✓</span>Done</span>` : act}</div>`;
   const store = EXT_FROM_STORE(), edge = BROWSER === "edge";
-  const ext = BROWSER === "other" ? (MOBILE ? "" : GET_CHROME) : `<a class="btn prime" href="${esc(EXT_URL())}" target="_blank" rel="noopener">Add to ${BROWSER_NAME}</a>`;
-  const extD = BROWSER === "other" ? OTHER_TXT() : BROWSER === "firefox" && FF_XPI ? `<b>Continue to Installation</b> → <b>Add</b>.`
+  const ext = BROWSER === "other" ? (MOBILE ? "" : GET_CHROME) : EXTA(`Add to ${BROWSER_NAME}`, "btn prime");
+  const extD = BROWSER === "other" ? OTHER_TXT() : BROWSER === "firefox" && (FF_XPI || AMO_URL) ? (AMO_URL ? `<b>Add to Firefox</b> → <b>Add</b>.` : `A box pops up: <b>Continue to Installation</b> → <b>Add</b>.`)
     : !store ? `Unzip, open <b>${EXT_PAGE}</b>, turn on Developer mode, <b>${BROWSER === "firefox" ? "Load Temporary Add-on" : "Load unpacked"}</b>.`
     : `${edge ? "<b>Allow</b> other stores, then " : ""}<b>Add to Chrome</b> → <b>Add extension</b>.<br>Warning? <b>Continue to install</b>.`;
   return `<section class="card" aria-label="Set up"><h2 style="margin:0">Set up — ${done} of 3 done</h2><div class="setup">` +
@@ -1010,29 +1028,38 @@ const welcomed = () => { try { return !!localStorage.getItem(WELKEY()); } catch 
 function lqWel(m){ lqWelcome(m.email); const d = m.forever && document.querySelector(".lqwel"); if (!d) return;
   d.querySelector("h2").textContent = "Welcome to LOCKqz!"; d.querySelector("p").textContent = "LOCKqz is free for you, forever."; if (typeof lqBrand === "function") lqBrand(d); }
 function welcomeDone(){ try { localStorage.setItem(WELKEY(), "1"); } catch (e) {} nav(""); route(); if (ME && ME.trial && typeof lqWelcome === "function") lqWel(ME); }
-// Everything a professor does, in order (owner, 29 Nov 2026: professors must know exactly how to use LOCKqz).
-// Once a term, then each exam, then exam day. The same steps are on Brightspace's quiz pages (the extension).
+// The guided set-up (owner, 15 Dec 2026: "even the least tech savvy professors ... Have lockqz walk them through
+// EXACTLY WHAT TO DO"). One step at a time, one big button, the exact clicks, and it moves on by itself:
+//   1 LOCKqz added to this browser (the extension marks this page)   2 classes synced from Brightspace
+//   3 students emailed   then: the one rule for every exam. The first screen after sign-up and "How LOCKqz works".
+let WZPOLL = 0;
+function wzStep(){ const s1 = EXT(), s2 = s1 && BS.courses.length > 0; return !s1 ? 1 : !s2 ? 2 : !mailedAll() ? 3 : 4; }
+// Step 2 waits for the first sync: /bs again every 10 s while this page is in front (30 minutes at most).
+function wzPoll(){ if (WZPOLL) return; const t0 = Date.now();
+  WZPOLL = setInterval(async () => { const on = ["welcome", ""].includes(viewName()) && document.querySelector(".wz");
+    if (!on || wzStep() !== 2 || Date.now() - t0 > 1800000) { clearInterval(WZPOLL); WZPOLL = 0; return; }
+    if (!shown()) return; const b = await get("/bs"); if (b && !b.error && b.courses && b.courses.length) { BS = b; route(); } }, 10000); }
 function viewWelcome(menu){
-  const B = BROWSER_NAME, hd = t => `<h2 style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b6861">${t}</h2>`;
-  const ol = "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px";
-  return `<section class="card wel" aria-label="How LOCKqz works" style="display:flex;flex-direction:column;gap:20px;max-width:560px;margin-left:auto;margin-right:auto">
-    <div><h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-.015em">${menu ? "How LOCKqz works" : "Welcome to LOCKqz"}</h1>
-    <p class="sub" style="margin:6px 0 0">Blocks AI on students' computers during your Brightspace exams.</p></div>
-    ${BROWSER === "other" ? `<div class="note warn" style="margin:0"><span>${OTHER_TXT()}</span></div>` : ""}
-    <div>${hd("Once")}<ol class="wsteps" style="${ol}">
-      <li><b>Add LOCKqz to ${B}.</b></li>
-      <li><b>Open Brightspace in ${B} and sign in.</b> Your classes appear here.</li>
-      <li><b>Email your students.</b> They install LOCKqz once. Your TAs too: LOCKqz locks them like students.</li>
-    </ol></div>
-    <div>${hd("Each exam")}<ol class="wsteps" style="${ol}">
-      <li><b>Make the quiz in Brightspace, in ${B}. Click Save.</b></li>
-      <li><b>That's it.</b> LOCKqz protects it within a minute. The class page says Protected.</li>
-    </ol>
-    <p class="muted" style="margin:10px 0 0">No password needed. Don't give students one: LOCKqz enters its own.</p>
-    <p class="muted" style="margin:6px 0 0">Optional, on the class page: ${BS.rules_on ? "choose what students can use, or " : ""}switch an exam off to allow AI.</p></div>
-    <div>${hd("Exam day")}<p style="margin:0">${GATE() ? `Keep ${B} open and signed in to Brightspace until the exam ends.` : "Nothing to do. Students click Start Quiz. AI stays off until they submit."}</p>
-    <p class="muted" style="margin:6px 0 0">Students without LOCKqz can't open the exam. Before it, check they say Ready on the class page.</p></div>
-    <div><button class="btn prime" onclick="welcomeDone()">Got it</button></div>
+  const B = BROWSER_NAME, n = wzStep();
+  const bar = [1, 2, 3].map(i => (i > 1 ? `<span class="wl${i <= n ? " done" : ""}"></span>` : "") + `<span class="wd${i < n ? " done" : i === n ? " on" : ""}">${i < n ? "✓" : i}</span>`).join("");
+  const clicks = a => `<ol class="clicks">${a.map(x => `<li>${x}</li>`).join("")}</ol>`;
+  const wait = t => `<p class="wait"><span class="pulse"></span>${t}</p>`;
+  let body;
+  if (n === 1) body = BROWSER === "other"
+    ? `<h2>${MOBILE ? "Use your computer" : "Open this page in Chrome"}</h2><p style="margin:0;font-size:16px">${OTHER_TXT()} LOCKqz works in Chrome, Edge and Firefox.</p>${MOBILE ? "" : GET_CHROME}`
+    : `<h2>Step 1: Add LOCKqz to ${B}</h2>${EXTA(`Add LOCKqz to ${B}`, "btn prime big")}${clicks(["Click the red button.", ...EXT_HOW()])}${wait("This page goes to step 2 by itself when LOCKqz is added.")}`;
+  else if (n === 2) { wzPoll(); body = `<h2>Step 2: Sign in to Brightspace</h2><a class="btn prime big" href="${BS_SITE}" target="_blank" rel="noopener">Open Brightspace</a>${clicks(["Click the red button.", "Sign in to Brightspace as usual.", "Come back to this tab."])}${wait("Your classes show up here by themselves in about a minute.")}`; }
+  else if (n === 3) body = `<h2>Step 3: Tell your students</h2><button class="btn prime big" onclick="emailAll(this)">Email my students</button>${clicks(["Click the red button and pick your email.", "An email opens with the install link already written.", "Click <b>Send</b>."])}<p class="muted" style="margin:0">Your TAs install LOCKqz too. LOCKqz locks them like students.</p>`;
+  else body = `<h2>You're all set</h2><p class="rule">For every exam: make the quiz in Brightspace${B === "Chrome" ? "" : " in " + B} and click <b>Save</b>. That's it.</p>
+    <p style="margin:0">LOCKqz protects it within a minute. No password needed.</p>
+    <p style="margin:0">Exam day: ${GATE() ? `keep ${B} open and signed in to Brightspace until the exam ends.` : "nothing to do. AI is off for students until they submit."}</p>
+    <p class="muted" style="margin:0">Students without LOCKqz can't open the exam. The class page shows who is Ready.${BS.rules_on ? " There you can also choose what students can use." : ""}</p>
+    <button class="btn prime big" onclick="welcomeDone()">Go to my classes</button>`;
+  return `<section class="card wel wz" aria-label="${menu ? "How LOCKqz works" : "Set up LOCKqz"}">
+    <div><h1 style="margin:0;font-size:15px;font-weight:600;color:var(--mute)">${menu ? "How LOCKqz works" : "Welcome to LOCKqz"} · ${n < 4 ? `Step ${n} of 3` : "Done"}</h1></div>
+    <div class="wzbar" aria-hidden="true">${bar}</div>
+    ${body}
+    ${n < 4 ? `<button class="skip" onclick="welcomeDone()">Skip for now</button>` : ""}
   </section>`;
 }
 
@@ -1179,8 +1206,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const m = 
 // Chrome adds a new extension only to pages opened after it: after "Add to Chrome", this tab reloads once when
 // the professor comes back to it, so the set-up step turns green here too.
 let EXTCLICK = 0;
-document.addEventListener("click", e => { const a = e.target && e.target.closest ? e.target.closest("a") : null; if (a && /chromewebstore\.google\.com|\/download\/lockqz-prof/.test(a.href || "")) EXTCLICK = Date.now(); }, true);
-window.addEventListener("focus", () => { if (EXTCLICK && !EXT() && Date.now() - EXTCLICK > 3000) { EXTCLICK = 0; location.reload(); } });
+document.addEventListener("click", e => { const a = e.target && e.target.closest ? e.target.closest("a") : null; if (a && /chromewebstore\.google\.com|addons\.mozilla\.org|\/download\/lockqz-prof/.test(a.href || "")) EXTCLICK = Date.now(); }, true);
+window.addEventListener("focus", () => { if (EXTCLICK && !XPI_HERE() && !EXT() && Date.now() - EXTCLICK > 3000) { EXTCLICK = 0; location.reload(); } });
 // An invite link (/?invite=CODE or /dashboard?invite=CODE) opens the sign-up form with its email; without one,
 // "New here? Create an account" signs up with an emailed code.
 (async function initInvite(){
