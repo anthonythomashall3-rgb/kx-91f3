@@ -34,6 +34,7 @@ run "14/18 Signed self-update (real daemon, mock release site)" bash test_update
 run "15/18 Professor Sync tab + quiz gate (real sync.js, simulated Brightspace)" node --no-warnings test_sync_gate.mjs
 run "Auto re-sync (zero LOCKqz requests when nothing changed) + new-quiz email" node --no-warnings test_sync_auto.mjs
 run "Dashboard Sync now button (real Chromium: dashboard + Brightspace tabs)" node --no-warnings test_dashboard_sync_now.mjs
+run "Sync tab closed mid-sync: LOCKqz syncs again (real background.js)" node test_sync_tab_closed.mjs
 run "Professor browser extension: syncs by itself, Sync now, exam tab + gate (real Chromium, built package)" node --no-warnings test_prof_extension.mjs
 run "Extension on a student computer: the exam password entered in the exam page (real Chromium, built package)" node --no-warnings test_student_fill.mjs
 run "Per-class scope: LOCKqz only locks/charges a signed-up prof's class; reconnect email once per episode" node --no-warnings test_class_scope.mjs

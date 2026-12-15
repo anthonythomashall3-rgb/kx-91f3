@@ -219,7 +219,7 @@ console.log("E4b quiz pages do not wait 15 minutes");
   await qPage.evaluate(() => { const b = document.createElement("button"); b.textContent = "Save and Close"; b.addEventListener("click", e => e.preventDefault()); document.body.appendChild(b); b.click(); });
   check("Save pressed on a quiz page: synced within seconds, password set", await waitFor(() => syncs() > q1 && prot(779) && pwIn(779), 25000), lqCalls.slice(-6).join(","));
   check("still nothing shown on the page", await qPage.evaluate(() => { const b = document.getElementById("lqz-sync"); return !b || b.style.display === "none"; }));
-  const q2 = syncs(); await qPage.waitForTimeout(17000);
+  const q2 = syncs(); await qPage.waitForTimeout(24000);   // the second look (15 s after the Save) has finished
   check("the second look after a Save sends LOCKqz nothing when Brightspace is unchanged", syncs() === q2, lqCalls.slice(-6).join(","));
   // An ordinary Brightspace page keeps the 15-minute rule.
   const q3 = syncs(); BS.quizzes.push(Object.assign(quiz(780, "Third Exam"), { StartDate: later }));

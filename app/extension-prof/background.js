@@ -117,6 +117,9 @@ async function tick() {
     } else { try { await api.tabs.remove(tmp.id); } catch {} badge("!"); }
     await set({ tmpTab: null, signin: true });
   }
+  // A sync cut off by a closed tab: again, in a background tab.
+  const rt = await get(["retryAt"]);
+  if (!tmp && !gate && Number(rt.retryAt || 0) && now >= Number(rt.retryAt)) { await set({ retryAt: 0 }); await syncNow(false); return; }
   // Every 6 h while the browser is open: a quiet sync in a background tab (new quizzes, roster changes).
   if (!tmp && !gate && now - Math.max(Number(st.lastSync || 0), Number(st.lastCheck || 0)) > BG_MS && now - Number(st.tmpAt || 0) > BG_MS) await syncNow(false);
   // Every 4 h while the browser is open: "I'm here" to LOCKqz (one tiny request; the server writes at most
@@ -207,7 +210,7 @@ async function handle(msg, sender) {
     if (first) await set({ welcomed: now });
     const extra = first ? { first: true, synced: !!st.lastSync } : {};
     if (role === "browse" && now - Number(st.lastRun || 0) < (msg.quiz === true ? QUIZ_MS : QUIET_MS)) return { key: st.key, base: norm(st.base), role, run: false, ...extra };
-    await set({ lastRun: now });
+    await set({ lastRun: now, ...(role === "browse" ? { runTab: tab, runAt: now } : {}) });
     return { key: st.key, base: norm(st.base), role, run: true, force: role === "tmp", ...extra };
   }
   // A quiz page in an ordinary tab asks again: after a Save there (saved), and every 2 min while it stays open.
@@ -215,7 +218,7 @@ async function handle(msg, sender) {
     const st = await get(["key", "gateTab", "tmpTab", "lastRun"]);
     if (!st.key || tab == null || tab === st.gateTab || tab === st.tmpTab) return { run: false };
     if (now - Number(st.lastRun || 0) < (msg.saved === true ? QUIZ_MS : QUIZ_POLL_MS)) return { run: false };
-    await set({ lastRun: now });
+    await set({ lastRun: now, runTab: tab, runAt: now });
     return { run: true };
   }
   // The professor pressed "Protect with LOCKqz" on a Brightspace quiz page: exams that carry their own
@@ -255,6 +258,7 @@ async function handle(msg, sender) {
     // lastSync = a real sync with LOCKqz; the "nothing changed in Brightspace" skip only records a check.
     // ok:false (some exams could not be updated in Brightspace) keeps the "!" badge.
     if (m.lqz === "synced") { await set(m.unchanged ? { lastCheck: now, signin: false } : { lastSync: now, signin: false, statusAt: 0 }); badge(m.ok === false ? "!" : ""); }
+    if (m.lqz === "synced" || m.lqz === "failed") { const r = await get(["runTab"]); await set({ retryAt: 0, retryN: 0, ...(tab != null && tab === r.runTab ? { runTab: null } : {}) }); }
     if (m.lqz === "failed") badge("!");
     if ((m.lqz === "synced" || m.lqz === "failed") && tab != null && tab === st.tmpTab) {
       await set({ tmpTab: null });
@@ -264,5 +268,17 @@ async function handle(msg, sender) {
     return;
   }
 }
+
+// A Brightspace tab closed before its sync finished (the background one LOCKqz opened, or the professor's own):
+// the sync runs again 2 minutes later in a background tab, at most 3 times in a row, so closing Brightspace
+// never leaves a change out of LOCKqz (after that the 6-hour sync and the next Brightspace visit take over).
+const RETRY_MS = 2 * MIN, RETRY_MAX = 3, RUN_MAX_MS = 90000;   // a sync takes under a minute
+api.tabs.onRemoved.addListener(id => serial(async () => {
+  const st = await get(["tmpTab", "runTab", "runAt", "retryN", "key"]);
+  const cut = id === st.tmpTab || (id === st.runTab && Date.now() - Number(st.runAt || 0) < RUN_MAX_MS);
+  if (id === st.tmpTab) await set({ tmpTab: null });
+  if (id === st.runTab) await set({ runTab: null });
+  if (cut && st.key && Number(st.retryN || 0) < RETRY_MAX) await set({ retryAt: Date.now() + RETRY_MS, retryN: Number(st.retryN || 0) + 1 });
+}));
 
 // The toolbar icon opens the popup (popup.html: status, Open dashboard, Sync now).
