@@ -77,7 +77,8 @@ jobs:
           # The committed package (built by build.sh in the same push as the version bump; tests check it).
           rm -rf "$RUNNER_TEMP/ff" "$RUNNER_TEMP/ffs"; mkdir -p "$RUNNER_TEMP/ff"
           unzip -q app/extension-prof/dist/lockqz-prof-firefox.zip -d "$RUNNER_TEMP/ff"
-          npx --yes web-ext@8 sign --source-dir "$RUNNER_TEMP/ff" --channel unlisted --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/ffs" --approval-timeout 900000
+          npx --yes web-ext@8 sign --source-dir "$RUNNER_TEMP/ff" --channel unlisted --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/ffs" --approval-timeout 900000 \
+            || { mkdir -p "$RUNNER_TEMP/ffs"; node app/extension-prof/amo-listed.mjs fetch "$RUNNER_TEMP/ffs/signed.xpi"; }
           f=$(ls "$RUNNER_TEMP"/ffs/*.xpi | head -1); [ -s "$f" ] || { echo "::error::no signed package"; exit 1; }
           cp "$f" app/extension-prof/dist/lockqz-prof-firefox.xpi
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"

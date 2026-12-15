@@ -5,6 +5,7 @@
 // as it is. The listed copy is the same code with no update_url (Mozilla updates it) and its own version number
 // <manifest version>.1, so the two channels never ask Mozilla for the same version.
 //   node amo-listed.mjs status   what Mozilla has (listing status, listed versions)
+//   node amo-listed.mjs fetch F  the signed self-hosted package of this version, saved as F
 //   node amo-listed.mjs submit   listing text + privacy policy, then the current version for review (once per version)
 // Needs AMO_JWT_ISSUER + AMO_JWT_SECRET (addons.mozilla.org/developers/addon/api/key/).
 import { createHmac, randomUUID } from "node:crypto";
@@ -39,6 +40,22 @@ const vs = await amo(`/addons/addon/${encodeURIComponent(GUID)}/versions/?filter
 const all = (vs.d && vs.d.results) || [];
 for (const v of all.slice(0, 8)) console.log(`  ${v.version} ${v.channel} ${v.file ? v.file.status : ""}`);
 if (mode === "status") process.exit(0);
+// fetch <file>: the self-hosted (unlisted) package of this version, once Mozilla has signed it (web-ext's own wait
+// can stop on a Mozilla server error after the upload went in).
+if (mode === "fetch") {
+  for (let i = 0; i < 90; i++) {
+    const l = await amo(`/addons/addon/${encodeURIComponent(GUID)}/versions/?filter=all_with_unlisted&page_size=50`);
+    const v = ((l.d && l.d.results) || []).find(x => x.version === ver && x.channel === "unlisted");
+    if (v && v.file && v.file.status === "public" && v.file.url) {
+      const r = await fetch(v.file.url, { headers: { Authorization: "JWT " + jwt() } });
+      if (!r.ok) { console.log(`::error::download failed: HTTP ${r.status}`); process.exit(1); }
+      writeFileSync(process.argv[3], Buffer.from(await r.arrayBuffer())); console.log(`signed ${ver} saved`); process.exit(0);
+    }
+    if (!v) { console.log(`::error::Mozilla has no unlisted ${ver}`); process.exit(1); }
+    await sleep(10000);
+  }
+  console.log(`::error::${ver} not signed after 15 minutes`); process.exit(1);
+}
 
 if (all.some(v => v.version === LVER)) { console.log(`Firefox listing: ${LVER} is already with Mozilla.`); process.exit(0); }
 
