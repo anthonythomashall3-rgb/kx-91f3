@@ -142,10 +142,10 @@ console.log("SEC9 the sync key cannot change the password or other account actio
 r = await call("/changepw", { old_password:"passworda1", password:"viasynckey" }, { sync: SA });
 check("changepw via sync key refused (403)", r.status === 403, `got ${r.status}`);
 
-console.log("SEC10 /login locks out after repeated failures");
+console.log("SEC10 /login answers every try (a professor is never told to wait)");
 let last;
 for (let i = 0; i < 12; i++) last = await call("/login", { email:"profa@usc.edu", password:"wrong"+i });
-check("login is rate-limited after 10 failures (429)", last.status === 429, `got ${last.status}`);
+check("the 12th wrong password is still answered 'wrong' (401)", last.status === 401, `got ${last.status}`);
 
 console.log("SEC11 /report rejects a junk quiz_id and oversized detail");
 const idj = "devjunk", kj = randomBytes(32).toString("hex");

@@ -360,11 +360,11 @@ check("16 one-word name -> asks for first and last name", /first and last name/.
 await d.run('loadPay("Nobody Here")'); await w.idle();
 check("16 unknown name -> 'No sections found'", /No sections found for Nobody Here/.test(d.el("pay").innerHTML));
 
-console.log("17 sign-in shows the server's lockout message");
+console.log("17 sign-in never tells a professor to wait");
 w = await world();
 for (let i = 0; i < 10; i++) await w.api("/login", { email: "prof@usc.edu", password: "wrong-one" });
 d = dashTab(w); d.el("email").value = "prof@usc.edu"; d.el("pw").value = "profpass1"; await d.run("go()"); await w.idle();
-check("17 lockout text shown", /Too many attempts/.test(d.el("lerr").textContent), d.el("lerr").textContent);
+check("17 after 10 wrong passwords the right one signs in", !/many|wait/i.test(d.el("lerr").textContent) && !d.el("app").classList.contains("hide"), d.el("lerr").textContent);
 d = dashTab(w); d.el("email").value = "admin@usc.edu"; d.el("pw").value = "nope-nope"; await d.run("go()"); await w.idle();
 check("17 wrong password says 'Incorrect password \u2014 try again.'", d.el("lerr").textContent === "Incorrect password \u2014 try again.", d.el("lerr").textContent);
 

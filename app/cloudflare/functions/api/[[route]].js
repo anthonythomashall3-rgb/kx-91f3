@@ -3036,14 +3036,13 @@ export async function onRequest(context) {
       const email = String(body.email||"").trim().toLowerCase(), pw = String(body.password||"");
       const ip = clientIp;
       const lkey = `login:${email}:${ip}`, since = new Date(Date.now()-900000).toISOString();
-      // Per email+IP (10 / 15 min) AND per IP (30 / 15 min, any emails) -- checked BEFORE anything is
-      // written, so random emails from one IP cannot write unlimited rows. Index: events(event, ts).
-      const lf = await db.prepare("SELECT COALESCE(SUM(detail=?),0) AS mine, COALESCE(SUM(device_id=?),0) AS ipn FROM events WHERE event='login_fail' AND " + RL_EV + " AND ts>?").bind(lkey, "ip:" + ip, since).first();
-      if (Number(lf.mine) >= 10 || Number(lf.ipn) >= 30) return json({ error:"too many attempts", message:"Too many attempts. Press Forgot password to set a new one now, or wait 15 minutes." }, 429);
+      // A professor is never told to wait (owner, 14 Dec 2026): every try is answered. Wrong tries are logged up to
+      // 30 per IP per 15 min, so tries from one IP cannot write unlimited rows. Index: events(event, ts).
+      const lf = await db.prepare("SELECT COALESCE(SUM(device_id=?),0) AS ipn FROM events WHERE event='login_fail' AND " + RL_EV + " AND ts>?").bind("ip:" + ip, since).first();
       const t = await db.prepare("SELECT id,email,name,pw_hash,salt,token FROM teachers WHERE email=?").bind(email).first();
       const chk = t ? await checkPw(pw, t.salt, t.pw_hash, PEPPER) : { ok: false };
       if (!chk.ok) {
-        await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?)").bind("ip:" + ip,null,null,"login_fail",lkey,now()).run();
+        if (Number(lf.ipn) < 30) await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?)").bind("ip:" + ip,null,null,"login_fail",lkey,now()).run();
         // An email with no account says so (a mistyped address is the usual reason; sign-up tells the same).
         return t ? json({ error:"wrong email or password" }, 401) : json({ error:"no_account", message:NO_ACCOUNT }, 401);
       }
