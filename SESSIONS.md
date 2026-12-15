@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-15 06:05 PT — 01UUDg7YEo: professor sign-in corrects a mistyped .edu (app/cloudflare/functions/api/[[route]].js /login, /forgot, /forgot/reset; public/dashboard.html sign-in form; tests/test_prof_polish.mjs).
 
 ## Recently finished
 - 2026-12-14 18:10 PT — 01UUDg7YEo: professor sign-in answers every try (owner, 14 Dec: a professor is never told to wait); wrong tries are logged up to 30 per IP per 15 minutes. run_all green. No files held.
