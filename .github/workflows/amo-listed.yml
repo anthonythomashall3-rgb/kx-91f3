@@ -1,0 +1,22 @@
+name: Firefox Add-ons listing
+
+# The professor extension on addons.mozilla.org (listed), so Firefox installs it in one click from Mozilla's site.
+# Run by hand (status / submit); cws.yml also submits each new version after signing the self-hosted package.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "status or submit"
+        default: status
+        required: true
+
+jobs:
+  amo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Firefox Add-ons
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: node app/extension-prof/amo-listed.mjs "${{ github.event.inputs.mode }}"
