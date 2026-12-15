@@ -430,6 +430,7 @@ const isRegistered = async (db, id) => !!(id && await db.prepare("SELECT 1 AS r 
 // Gmail SMTP (free, 500/day) using Pages secrets MAIL_USER + MAIL_APP_PASSWORD.
 // Without those secrets codes are off and an email is accepted after the roster check (old behaviour).
 const CODE_MS = 15 * 60000, CODE_TRIES = 5;
+const NO_ACCOUNT = "No LOCKqz account uses that email. Check the spelling.";
 const EMAIL_OK = e => /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e);   // ' is a real email character (o'brien@...)
 // Trial testers (FEE_EXEMPT in wrangler.toml, comma-separated): never pay (student fee or professor fee)
 // and get the test-run welcome. Everyone else pays.
@@ -3035,15 +3036,16 @@ export async function onRequest(context) {
       const email = String(body.email||"").trim().toLowerCase(), pw = String(body.password||"");
       const ip = clientIp;
       const lkey = `login:${email}:${ip}`, since = new Date(Date.now()-900000).toISOString();
-      // Per email+IP (5 / 15 min) AND per IP (30 / 15 min, any emails) -- checked BEFORE anything is
+      // Per email+IP (10 / 15 min) AND per IP (30 / 15 min, any emails) -- checked BEFORE anything is
       // written, so random emails from one IP cannot write unlimited rows. Index: events(event, ts).
       const lf = await db.prepare("SELECT COALESCE(SUM(detail=?),0) AS mine, COALESCE(SUM(device_id=?),0) AS ipn FROM events WHERE event='login_fail' AND " + RL_EV + " AND ts>?").bind(lkey, "ip:" + ip, since).first();
-      if (Number(lf.mine) >= 5 || Number(lf.ipn) >= 30) return json({ error:"too many attempts — wait 15 minutes" }, 429);
+      if (Number(lf.mine) >= 10 || Number(lf.ipn) >= 30) return json({ error:"too many attempts", message:"Too many attempts. Press Forgot password to set a new one now, or wait 15 minutes." }, 429);
       const t = await db.prepare("SELECT id,email,name,pw_hash,salt,token FROM teachers WHERE email=?").bind(email).first();
       const chk = t ? await checkPw(pw, t.salt, t.pw_hash, PEPPER) : { ok: false };
       if (!chk.ok) {
         await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?)").bind("ip:" + ip,null,null,"login_fail",lkey,now()).run();
-        return json({ error:"wrong email or password" }, 401);
+        // An email with no account says so (a mistyped address is the usual reason; sign-up tells the same).
+        return t ? json({ error:"wrong email or password" }, 401) : json({ error:"no_account", message:NO_ACCOUNT }, 401);
       }
       let token = t.token;
       // Old 100k-round hash (too slow for the Workers Free CPU limit): re-hash it now, transparently.
@@ -3054,13 +3056,16 @@ export async function onRequest(context) {
     if (p === "/forgot" && request.method === "POST") {
       const email = String(body.email||"").trim().toLowerCase();
       const t = await db.prepare("SELECT id FROM teachers WHERE email=?").bind(email).first().catch(()=>null);
+      // No account under that email (a mistyped address): say so, so the professor fixes it instead of waiting for a code.
+      if (!t) return json({ error:"no_account", message:NO_ACCOUNT }, 404);
       // At most one request per email per hour and 10 per IP per hour (else nothing is written).
       const hr = new Date(Date.now() - 3600000).toISOString();
       if (t) await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM events WHERE event='reset_request' AND " + RL_EV + " AND ts>? AND detail=?) AND (SELECT COUNT(*) FROM events WHERE event='reset_request' AND " + RL_EV + " AND ts>? AND device_id=?) < 10")
         .bind("ip:" + clientIp,null,null,"reset_request",email,now(), hr, email, hr, "ip:" + clientIp).run();
       // The professor resets it himself: a 6-digit code to the account's own email (the students' code limits).
-      if (t && codesOn) { try { await issueEmailCode("reset:" + email, email, "reset"); } catch {} }
-      return json({ ok:true });   // always ok — never reveal whether the email exists
+      // A code that could not go out (limit reached, email busy, send failed) is told to the professor.
+      if (codesOn) { let no = null; try { no = await issueEmailCode("reset:" + email, email, "reset"); } catch {} if (no) return no; }
+      return json({ ok:true });
     }
     // Step 2: the emailed code + a new password. Signs in; old sessions and the Sync key end (as /changepw).
     if (p === "/forgot/reset" && request.method === "POST") {
@@ -3080,7 +3085,8 @@ export async function onRequest(context) {
       await db.batch([
         db.prepare(`UPDATE teachers SET pw_hash=?, salt=?, token=?${gating ? ",sync_key_kept=1" : ",sync_key=NULL,sync_key_kept=0"} WHERE id=?`).bind(await hashPw(pw, salt, PEPPER), salt, token, t.id),
         db.prepare("DELETE FROM email_codes WHERE device_id=?").bind(dev),
-        db.prepare("DELETE FROM events WHERE event='reset_request' AND " + RL_EV + " AND detail=?").bind(t.email)]);   // done: off the admin's "Password reset requests"
+        db.prepare("DELETE FROM events WHERE event='reset_request' AND " + RL_EV + " AND detail=?").bind(t.email),   // done: off the admin's "Password reset requests"
+        db.prepare("DELETE FROM events WHERE event='login_fail' AND " + RL_EV + " AND substr(detail,1,?)=?").bind(t.email.length + 7, "login:" + t.email + ":")]);   // a fresh start for the new password
       return json({ token, email: t.email, name: t.name });
     }
     // Public: is this invite link valid? (lets the sign-up form open and prefill the email)
@@ -3150,7 +3156,8 @@ export async function onRequest(context) {
       // The old Sync bookmark key dies with the old password (it is a login for the Sync endpoints).
       const gating = await db.prepare("SELECT 1 FROM quizzes q JOIN teachers t ON t.id=q.teacher_id WHERE t.email=? AND q.gated=1 LIMIT 1").bind(email).first();
       const r = await db.prepare(`UPDATE teachers SET pw_hash=?,salt=?,token=NULL${gating ? ",sync_key_kept=1" : ",sync_key=NULL,sync_key_kept=0"} WHERE email=?`).bind(await hashPw(pw,salt,PEPPER), salt, email).run();
-      if (r.meta.changes) await db.prepare("DELETE FROM events WHERE event='reset_request' AND " + RL_EV + " AND detail=?").bind(email).run();   // off the "Password reset requests" list
+      if (r.meta.changes) await db.batch([db.prepare("DELETE FROM events WHERE event='reset_request' AND " + RL_EV + " AND detail=?").bind(email),   // off the "Password reset requests" list
+        db.prepare("DELETE FROM events WHERE event='login_fail' AND " + RL_EV + " AND substr(detail,1,?)=?").bind(email.length + 7, "login:" + email + ":")]);   // a fresh start for the new password
       return r.meta.changes ? json({ email, password: pw, ...(gating ? { sync_key_kept: "a gate is running; the Sync bookmark keeps working until it stops" } : {}) }) : json({ error:"no such professor" }, 404);
     }
     // Admin only: invite a teacher (one-time code; optional email lock; account active until a date).

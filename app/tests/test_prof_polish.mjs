@@ -78,7 +78,9 @@ check("student email footer links lockqz.com/privacy (no 'cages' typo)", !/cages
 console.log("R a professor resets his own password (no admin)");
 const before = mail.length;
 r = await api("/forgot", { email: "nobody-here@usc.edu" }, {}, "10.7.1.1");
-check("an unknown email: ok, nothing sent (never reveals who has an account)", r.status === 200 && r.data?.ok === true && mail.length === before);
+check("an unknown email (a mistyped address): told so, nothing sent", r.status === 404 && r.data?.error === "no_account" && /Check the spelling/.test(r.data?.message || "") && mail.length === before, JSON.stringify(r.data));
+r = await api("/login", { email: "dbristow@usc.esdu", password: "bristow-pass1" }, {}, "10.7.1.9");
+check("sign-in with a mistyped email says no account uses it", r.status === 401 && r.data?.error === "no_account", JSON.stringify(r.data));
 r = await api("/forgot", { email: "DBristow@usc.edu" }, {}, "10.7.1.1");
 const rc = mail.filter(m => m.to === "dbristow@usc.edu" && m.code).pop();
 check("his own email gets a 6-digit reset code", r.data?.ok === true && /^\d{6}$/.test(rc?.code || "") && /password reset code/.test(rc?.text || ""), JSON.stringify(r.data));

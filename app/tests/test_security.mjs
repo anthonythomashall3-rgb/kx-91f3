@@ -144,8 +144,8 @@ check("changepw via sync key refused (403)", r.status === 403, `got ${r.status}`
 
 console.log("SEC10 /login locks out after repeated failures");
 let last;
-for (let i = 0; i < 7; i++) last = await call("/login", { email:"profa@usc.edu", password:"wrong"+i });
-check("login is rate-limited after 5 failures (429)", last.status === 429, `got ${last.status}`);
+for (let i = 0; i < 12; i++) last = await call("/login", { email:"profa@usc.edu", password:"wrong"+i });
+check("login is rate-limited after 10 failures (429)", last.status === 429, `got ${last.status}`);
 
 console.log("SEC11 /report rejects a junk quiz_id and oversized detail");
 const idj = "devjunk", kj = randomBytes(32).toString("hex");

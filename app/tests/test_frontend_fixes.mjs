@@ -362,9 +362,9 @@ check("16 unknown name -> 'No sections found'", /No sections found for Nobody He
 
 console.log("17 sign-in shows the server's lockout message");
 w = await world();
-for (let i = 0; i < 5; i++) await w.api("/login", { email: "prof@usc.edu", password: "wrong-one" });
+for (let i = 0; i < 10; i++) await w.api("/login", { email: "prof@usc.edu", password: "wrong-one" });
 d = dashTab(w); d.el("email").value = "prof@usc.edu"; d.el("pw").value = "profpass1"; await d.run("go()"); await w.idle();
-check("17 lockout text shown", /too many attempts/.test(d.el("lerr").textContent), d.el("lerr").textContent);
+check("17 lockout text shown", /Too many attempts/.test(d.el("lerr").textContent), d.el("lerr").textContent);
 d = dashTab(w); d.el("email").value = "admin@usc.edu"; d.el("pw").value = "nope-nope"; await d.run("go()"); await w.idle();
 check("17 wrong password says 'Incorrect password \u2014 try again.'", d.el("lerr").textContent === "Incorrect password \u2014 try again.", d.el("lerr").textContent);
 
