@@ -79,8 +79,14 @@ console.log("R a professor resets his own password (no admin)");
 const before = mail.length;
 r = await api("/forgot", { email: "nobody-here@usc.edu" }, {}, "10.7.1.1");
 check("an unknown email (a mistyped address): told so, nothing sent", r.status === 404 && r.data?.error === "no_account" && /Check the spelling/.test(r.data?.message || "") && mail.length === before, JSON.stringify(r.data));
-r = await api("/login", { email: "dbristow@usc.esdu", password: "bristow-pass1" }, {}, "10.7.1.9");
+r = await api("/login", { email: "dbristo@usc.edu", password: "bristow-pass1" }, {}, "10.7.1.9");
 check("sign-in with a mistyped email says no account uses it", r.status === 401 && r.data?.error === "no_account", JSON.stringify(r.data));
+for (const slip of ["usc.sdu", "usc.esdu", "usc.eud", "usc.edi", "usc.eduu"]) { r = await api("/login", { email: "dbristow@" + slip, password: "bristow-pass1" }, {}, "10.7.1.9");
+  check(`sign-in with ${slip} is read as usc.edu`, r.status === 200 && r.data?.email === "dbristow@usc.edu", JSON.stringify(r.data)); }
+{ const b4 = mail.length; r = await api("/forgot", { email: "dbristow@usc.sdu" }, {}, "10.7.1.8");
+  check("Forgot password with usc.sdu emails the code to usc.edu", r.data?.ok === true && r.data?.email === "dbristow@usc.edu" && mail.slice(b4).some(m => m.to === "dbristow@usc.edu" && m.code), JSON.stringify(r.data));
+  r = await api("/login", { email: "ann@usc.eu", password: "x" }, {}, "10.7.1.9");
+  check("a real ending (.eu) is left alone", r.data?.error === "no_account"); }
 r = await api("/forgot", { email: "DBristow@usc.edu" }, {}, "10.7.1.1");
 const rc = mail.filter(m => m.to === "dbristow@usc.edu" && m.code).pop();
 check("his own email gets a 6-digit reset code", r.data?.ok === true && /^\d{6}$/.test(rc?.code || "") && /password reset code/.test(rc?.text || ""), JSON.stringify(r.data));

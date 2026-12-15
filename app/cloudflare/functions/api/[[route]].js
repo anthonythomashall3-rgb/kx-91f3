@@ -430,6 +430,12 @@ const isRegistered = async (db, id) => !!(id && await db.prepare("SELECT 1 AS r 
 // Gmail SMTP (free, 500/day) using Pages secrets MAIL_USER + MAIL_APP_PASSWORD.
 // Without those secrets codes are off and an email is accepted after the roster check (old behaviour).
 const CODE_MS = 15 * 60000, CODE_TRIES = 5;
+// A slip in ".edu" at the end of an email (".sdu", ".esdu", ".eud": one letter wrong, extra or swapped; none is a real
+// ending) is read as ".edu", so an address a browser saved with the slip still signs in and still gets its reset code.
+const eduFix = email => { const m = /^(.+\.)([a-z]{3,4})$/.exec(String(email || "")); if (!m || m[2] === "edu") return String(email || "");
+  const l = m[2], near = l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
+    : [0, 1, 2, 3].some(i => l.slice(0, i) + l.slice(i + 1) === "edu");
+  return near ? m[1] + "edu" : email; };
 const NO_ACCOUNT = "No LOCKqz account uses that email. Check the spelling.";
 const EMAIL_OK = e => /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e);   // ' is a real email character (o'brien@...)
 // Trial testers (FEE_EXEMPT in wrangler.toml, comma-separated): never pay (student fee or professor fee)
@@ -3033,7 +3039,7 @@ export async function onRequest(context) {
       return json({ token, email: t.email, name: t.name });
     }
     if (p === "/login" && request.method === "POST") {
-      const email = String(body.email||"").trim().toLowerCase(), pw = String(body.password||"");
+      const email = eduFix(String(body.email||"").trim().toLowerCase()), pw = String(body.password||"");
       const ip = clientIp;
       const lkey = `login:${email}:${ip}`, since = new Date(Date.now()-900000).toISOString();
       // A professor is never told to wait (owner, 14 Dec 2026): every try is answered. Wrong tries are logged up to
@@ -3053,7 +3059,7 @@ export async function onRequest(context) {
       return json({ token, email: t.email, name: t.name });
     }
     if (p === "/forgot" && request.method === "POST") {
-      const email = String(body.email||"").trim().toLowerCase();
+      const email = eduFix(String(body.email||"").trim().toLowerCase());
       const t = await db.prepare("SELECT id FROM teachers WHERE email=?").bind(email).first().catch(()=>null);
       // No account under that email (a mistyped address): say so, so the professor fixes it instead of waiting for a code.
       if (!t) return json({ error:"no_account", message:NO_ACCOUNT }, 404);
@@ -3064,11 +3070,11 @@ export async function onRequest(context) {
       // The professor resets it himself: a 6-digit code to the account's own email (the students' code limits).
       // A code that could not go out (limit reached, email busy, send failed) is told to the professor.
       if (codesOn) { let no = null; try { no = await issueEmailCode("reset:" + email, email, "reset"); } catch {} if (no) return no; }
-      return json({ ok:true });
+      return json({ ok:true, email });   // the address the code went to (a slip in ".edu" corrected)
     }
     // Step 2: the emailed code + a new password. Signs in; old sessions and the Sync key end (as /changepw).
     if (p === "/forgot/reset" && request.method === "POST") {
-      const email = String(body.email||"").trim().toLowerCase(), pw = String(body.password||""), ecode = String(body.code||"").replace(/\D/g, "");
+      const email = eduFix(String(body.email||"").trim().toLowerCase()), pw = String(body.password||""), ecode = String(body.code||"").replace(/\D/g, "");
       if (pw.length < 8) return json({ error:"password must be at least 8 characters" }, 400);
       const dev = "reset:" + email;
       const row = await db.prepare("SELECT email, code_hash, expires, tries FROM email_codes WHERE device_id=?").bind(dev).first();

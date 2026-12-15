@@ -7,9 +7,9 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
-- 2026-12-15 06:05 PT — 01UUDg7YEo: professor sign-in corrects a mistyped .edu (app/cloudflare/functions/api/[[route]].js /login, /forgot, /forgot/reset; public/dashboard.html sign-in form; tests/test_prof_polish.mjs).
 
 ## Recently finished
+- 2026-12-15 06:35 PT — 01UUDg7YEo: professor sign-in and Forgot password read a slip in ".edu" (.sdu, .esdu, .eud ...) as .edu (owner, 15 Dec), on the page (the box shows the corrected address) and in the API (eduFix: /login, /forgot, /forgot/reset; /forgot answers the address the code went to). run_all green. No files held.
 - 2026-12-14 18:10 PT — 01UUDg7YEo: professor sign-in answers every try (owner, 14 Dec: a professor is never told to wait); wrong tries are logged up to 30 per IP per 15 minutes. run_all green. No files held.
 - 2026-12-14 16:35 PT — 01UUDg7YEo: professor sign-in and Forgot password say more (owner, 14 Dec): an email with no account is told so on both ("No LOCKqz account uses that email. Check the spelling."); a reset code that could not go out is told on the form; sign-in allows 10 tries per 15 minutes and its message points to Forgot password; a password reset (own or admin) starts the count fresh. run_all green. No files held.
 - 2026-12-11 06:30 PT — 01UUDg7a9z: copyright notice: LICENSE (Copyright (c) 2026 Anthony Hall, all rights reserved, proprietary); app/cloudflare/package.json UNLICENSED + private; app/README.md names it. run_all green. No files held.
