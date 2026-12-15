@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-14 16:05 PT — 01UUDg7YEo: professor sign-in and Forgot password messages (app/cloudflare/functions/api/[[route]].js /login, /forgot; public/dashboard.html sign-in form; tests).
 
 ## Recently finished
 - 2026-12-11 06:30 PT — 01UUDg7a9z: copyright notice: LICENSE (Copyright (c) 2026 Anthony Hall, all rights reserved, proprietary); app/cloudflare/package.json UNLICENSED + private; app/README.md names it. run_all green. No files held.
