@@ -87,7 +87,8 @@ jobs:
           # A push made with this job's token starts no workflow by itself: ask for the deploy that serves the .xpi.
           GH_TOKEN="${{ github.token }}" gh workflow run release.yml -R "${{ github.repository }}" || echo "::warning::deploy not started - the next push serves the .xpi"
       - name: Firefox Add-ons listing (one click from addons.mozilla.org)
-        if: steps.v.outputs.go == '1'
+        # Only once the owner has turned the listing on (repo variable AMO_LISTED = 1).
+        if: steps.v.outputs.go == '1' && vars.AMO_LISTED == '1'
         continue-on-error: true
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}

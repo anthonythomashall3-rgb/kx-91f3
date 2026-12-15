@@ -53,7 +53,7 @@ This add-on is the professor side of LOCKqz. Add it once, then:
 You never set or share an exam password. Students install the LOCKqz app once from lockqz.com.
 
 LOCKqz reads your own courses, class lists and quizzes from Brightspace with your own sign-in, so it can protect them. It never sees quiz content, answers or grades, and never records your screen, camera or keystrokes.`;
-const meta = { name: EN("LOCKqz for Professors"), summary: EN(SUMMARY), description: EN(DESC), homepage: EN("https://professor.lockqz.com"), support_email: EN("support@lockqz.com"), support_url: EN("https://lockqz.com/support") };
+const meta = { name: EN("LOCKqz for Professors"), summary: EN(SUMMARY), description: EN(DESC), homepage: EN("https://professor.lockqz.com"), support_email: EN("support@lockqz.com"), support_url: EN("https://lockqz.com/support"), slug: "lockqz-for-professors", requires_payment: true };
 let p = await amo(`/addons/addon/${encodeURIComponent(GUID)}/`, { method: "PATCH", json: { ...meta, categories: { firefox: ["other"] } } });
 if (!p.ok) p = await amo(`/addons/addon/${encodeURIComponent(GUID)}/`, { method: "PATCH", json: { ...meta, categories: ["other"] } });
 if (!p.ok) { const { support_url, ...m2 } = meta; p = await amo(`/addons/addon/${encodeURIComponent(GUID)}/`, { method: "PATCH", json: { ...m2, categories: ["other"] } }); }
