@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-14 17:40 PT — 01UUDg7YEo: professor sign-in tries (app/cloudflare/functions/api/[[route]].js /login; tests test_frontend_fixes, test_security, test_sweep25, test_api_audit).
 
 ## Recently finished
 - 2026-12-14 16:35 PT — 01UUDg7YEo: professor sign-in and Forgot password say more (owner, 14 Dec): an email with no account is told so on both ("No LOCKqz account uses that email. Check the spelling."); a reset code that could not go out is told on the form; sign-in allows 10 tries per 15 minutes and its message points to Forgot password; a password reset (own or admin) starts the count fresh. run_all green. No files held.
