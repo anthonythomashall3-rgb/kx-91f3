@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-15 07:50 PT — 01UUDg7b6q: professor guided set-up + Firefox install (owner, 15 Dec). Holds app/cloudflare/public/dashboard.html (welcome/set-up/extension button), app/extension-prof/ (how-to card, popup, manifest), .github/workflows/cws.yml, new amo workflow.
 
 ## Recently finished
 - 2026-12-15 06:35 PT — 01UUDg7YEo: professor sign-in and Forgot password read a slip in ".edu" (.sdu, .esdu, .eud ...) as .edu (owner, 15 Dec), on the page (the box shows the corrected address) and in the API (eduFix: /login, /forgot, /forgot/reset; /forgot answers the address the code went to). run_all green. No files held.
