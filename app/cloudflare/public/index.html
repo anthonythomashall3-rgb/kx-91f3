@@ -190,7 +190,9 @@
   $("copy") && ($("copy").onclick = function () {
     var t = $("cmd").textContent, b = $("copy");
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
-      .then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); }, function () {});
+      .then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); },
+        // The browser refused the clipboard: the command is selected, ready for Ctrl/Cmd C.
+        function () { try { var r = document.createRange(); r.selectNodeContents($("cmd")); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selected: press " + (mac ? "\u2318" : "Ctrl ") + "C"; setTimeout(function () { b.textContent = "Copy"; }, 4000); } catch (e) {} });
   });
 </script>
 <script src="/account.js" defer></script>

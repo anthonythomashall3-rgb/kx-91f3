@@ -159,8 +159,8 @@ console.log("F. A whole class behind one campus address");
 }
 console.log("G. Email codes: a class on one address");
 { const api = readFileSync(join(CF, "functions", "api", "[[route]].js"), "utf8");
-  check("the per-address ceiling for codes is IP_CODES; per computer and per recipient limits are unchanged",
-    /Number\(c\.dh\) - own >= 5 \|\| Number\(c\.dd\) - own >= 15 \|\| Number\(c\.eh\) - own >= 3 \|\| Number\(c\.ed\) - own >= 5 \|\| Number\(c\.ih\) - own >= IP_CODES/.test(api)); }
+  check("the per-address ceiling for codes is IP_CODES; per computer 5 an hour 15 a day, per recipient 5 an hour 10 a day",
+    /Number\(c\.dh\) - own >= 5 \|\| Number\(c\.dd\) - own >= 15 \|\| Number\(c\.eh\) - own >= 5 \|\| Number\(c\.ed\) - own >= 10 \|\| Number\(c\.ih\) - own >= IP_CODES/.test(api)); }
 console.log("H. Professor sign-ups, the support form, bank-details email: the same room per address");
 { const api = readFileSync(join(CF, "functions", "api", "[[route]].js"), "utf8");
   check("ceilings per address per hour: sign-ups 1,000, support messages 500, bank-details emails 1,000", /IP_SIGNUP = 1000, IP_SUPPORT = 500, IP_BANK = 1000;/.test(api));

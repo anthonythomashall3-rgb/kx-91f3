@@ -193,7 +193,8 @@
     <input id="name" placeholder="Your name" class="hide" autocomplete="name">
     <input id="email" type="email" placeholder="USC email" autocomplete="username">
     <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
-    <input id="sucode" class="hide" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code from your email">
+    <label class="muted" style="font-size:13px;text-align:left;display:flex;align-items:center;gap:6px;cursor:pointer"><input id="showpw" type="checkbox" style="width:auto;margin:0" onchange="showPw(this.checked)">Show password</label>
+    <input id="sucode" class="hide" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code from your email">
     <button id="lbtn" class="btn prime" onclick="go()">Sign in</button>
     <div id="gsign" class="hide" style="display:flex;justify-content:center;min-height:44px"></div>
     <div class="err" id="lerr"></div>
@@ -201,9 +202,9 @@
     <div class="muted" id="signuprow"><a href="#" id="lswitch" onclick="toggle();return false">New here? Create an account</a></div>
     <div class="muted" id="forgotrow"><a href="#" onclick="showForgot();return false">Forgot password?</a></div>
     <div id="forgot" class="hide" style="display:flex;flex-direction:column;gap:10px">
-      <input id="femail" type="email" placeholder="Your account email">
-      <button class="btn" onclick="requestReset()">Email me a code</button>
-      <input id="fcode" class="hide" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code from your email">
+      <input id="femail" type="email" placeholder="Your account email" autocomplete="username">
+      <button class="btn" id="fsend" onclick="requestReset()">Email me a code</button>
+      <input id="fcode" class="hide" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="6-digit code from your email">
       <input id="fpw" class="hide" type="password" autocomplete="new-password" placeholder="New password (8+ characters)">
       <button class="btn prime hide" id="fset" onclick="setNewPw()">Set new password</button>
       <div class="muted" id="fmsg"></div>
@@ -253,49 +254,73 @@ const BACK = (to,label) => `<a class="back" href="#${esc(to)}"><svg aria-hidden=
 function toggle(){ signup=!signup; $("name").classList.toggle("hide",!signup); $("ltitle").textContent=signup?"Create your professor account":"No AI during your exams.";
   $("lsub").textContent=signup?"Use your school email. Your classes, rosters and exams come from Brightspace by themselves.":"Sign in. Your classes, rosters and exams come from Brightspace by themselves.";
   $("lbtn").textContent=signup?"Create account":"Sign in"; $("lswitch").textContent=signup?"Already have an account? Sign in":"New here? Create an account"; $("lerr").textContent="";
+  $("pw").setAttribute("autocomplete", signup ? "new-password" : "current-password");
   $("forgotrow").classList.toggle("hide", signup); $("forgot").classList.add("hide"); codeReset(); }
+function showPw(on){ ["pw","fpw"].forEach(i => { $(i).type = on ? "text" : "password"; }); }
+// One request at a time: a second click while LOCKqz answers does nothing (a second code would cancel the first).
+let LBUSY = false;
+async function oneAtATime(ids, fn){ if(LBUSY) return; LBUSY = true; ids.forEach(i => { if($(i)) $(i).disabled = true; });
+  try { return await fn(); } finally { LBUSY = false; ids.forEach(i => { if($(i)) $(i).disabled = false; }); } }
 // Sign-up without an invite link: LOCKqz first emails a 6-digit code to the address; typing it back proves the inbox.
-const CODEMSG = { too_many_codes: "Too many codes sent. Try again in an hour.", mail_busy: "Email is busy right now. Try again in a few minutes.", send_failed: "We could not email that address. Check it and try again." };
+const CODEMSG = { too_many_codes: "We already emailed you several codes. Use the newest one (check Spam or Junk). You can ask for another in an hour.", mail_busy: "Email is busy right now. Try again in a few minutes.", send_failed: "We could not email that address. Check it and try again." };
 function codeReset(){ CODEFOR = ""; $("sucode").value = ""; $("sucode").classList.add("hide"); $("lmsg").classList.add("hide"); $("lmsg").textContent = ""; }
 async function sendCode(em){
   $("lerr").innerHTML = lqL("Emailing you a code", "This takes about 5 seconds", {small:true});
   const c = await post("/signup/code", { email: em });
   $("lerr").textContent = "";
-  if(c.error){ $("lerr").textContent = CODEMSG[c.error] || c.message || c.error; return; }
+  if(c.error){ if(c._status===409) return haveAccount(); $("lerr").textContent = CODEMSG[c.error] || c.message || c.error; return; }
+  if(c.email && c.email !== em){ em = c.email; $("email").value = em; }   // a slip in the address, corrected
   CODEFOR = em; $("sucode").value = ""; $("sucode").classList.remove("hide"); $("sucode").focus();
-  $("lmsg").textContent = "We emailed a 6-digit code to " + em + ". It comes from support@lockqz.com; check Spam if you don't see it. Type it above, then press Create account."; $("lmsg").classList.remove("hide");
+  $("lmsg").innerHTML = esc("We emailed a 6-digit code to " + em + ". It comes from support@lockqz.com; check Spam if you don't see it. Type it above, then press Create account.") + ' <a href="#" onclick="resendCode();return false">Send a new code</a>'; $("lmsg").classList.remove("hide");
 }
-async function go(){
+function resendCode(){ return oneAtATime(["lbtn"], () => sendCode(fixEmailBox("email").trim().toLowerCase())); }
+// Sign-up with an email that already has an account: the form turns to Sign in, the email kept.
+function haveAccount(){ if(signup) toggle(); $("lerr").textContent = "You already have an account. Type your password and press Sign in, or use Forgot password."; $("pw").focus(); }
+function go(){ return oneAtATime(["lbtn"], go1); }
+async function go1(){
   fixEmailBox("email");
   if(signup && !INVITE){
     const em = $("email").value.trim().toLowerCase();
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ $("lerr").textContent = "Enter your USC email."; return; }
     if($("pw").value.length < 8){ $("lerr").textContent = "Password must be at least 8 characters."; return; }
-    if(CODEFOR !== em || !$("sucode").value.trim()){ if(CODEFOR !== em) return sendCode(em); $("lerr").textContent = "Type the 6-digit code from your email."; return; }
+    if(CODEFOR !== em || !$("sucode").value.replace(/\D/g,"")){ if(CODEFOR !== em) return sendCode(em); $("lerr").textContent = "Type the 6-digit code from your email."; return; }
   }
   $("lerr").innerHTML = lqL(signup ? "Creating your account" : "Signing you in", "This takes about 2 seconds", {small:true});
   const d = await post(signup?"/signup":"/login",{email:$("email").value,password:$("pw").value,name:$("name").value,invite:INVITE,code:signup&&!INVITE?$("sucode").value.trim():""});
   $("lerr").textContent = "";
   if(d.error){ if(d.error==="code_expired"||d.error==="too_many_tries") codeReset();   // the next press emails a new code
-    $("lerr").textContent = !signup && d._status===401 && d.error!=="no_account" ? "Incorrect password — try again." : (d.message || d.error); return; }
+    if(signup && d._status===409 && /already has an account/.test(d.error)) return haveAccount();
+    if(!signup && d.error==="no_account"){ $("lerr").innerHTML = esc(d.message || d.error) + ' New to LOCKqz? <a href="#" onclick="toggle();return false">Create an account</a>.'; return; }
+    $("lerr").textContent = !signup && d._status===401 ? "Incorrect password. Try again, or use Forgot password below." : (d.message || d.error); return; }
   token=d.token; localStorage.setItem("lockqz_token",token);
   if(INVITE){ INVITE=""; history.replaceState(null,"",location.pathname); }
   boot();
 }
 // A slip in ".edu" at the end of an email (".sdu", ".esdu", ".eud": one letter wrong, extra or swapped; none is a real
 // ending) is read as ".edu", so an address a browser saved with the slip still signs in and still gets its reset code.
-const eduFix = email => { const m = /^(.+\.)([a-z]{3,4})$/.exec(String(email || "")); if (!m || m[2] === "edu") return String(email || "");
-  const l = m[2], near = l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
+const eduFix = raw => { let email = String(raw || "").replace(/\s+/g, "").replace(/[.,;]+$/, "");
+  const at = email.lastIndexOf("@"); if (at > 0) email = email.slice(0, at) + email.slice(at).replace(/,/g, ".");
+  const m = /^(.+\.)([a-z]{2,4})$/.exec(email); if (!m || m[2] === "edu") return email;
+  const l = m[2], near = l.length === 2 ? (l === "ed" || l === "du") : l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
     : [0, 1, 2, 3].some(i => l.slice(0, i) + l.slice(i + 1) === "edu");
   return near ? m[1] + "edu" : email; };
 // The field shows the corrected address (the browser then saves the right one).
 function fixEmailBox(id){ const b=$(id), v=String(b.value||"").trim(), f=eduFix(v.toLowerCase()); if(f!==v.toLowerCase()) b.value=f; return b.value; }
 function showForgot(){ $("forgot").classList.remove("hide"); fixEmailBox("email"); $("femail").value=$("email").value||""; $("fmsg").textContent=""; }
-async function requestReset(){ const email=fixEmailBox("femail").trim(); if(!email){ $("fmsg").textContent="Enter your email."; return; }
-  const d = await post("/forgot",{email}); if(d.error){ $("fmsg").textContent = CODEMSG[d.error] || d.message || d.error; return; }
-  ["fcode","fpw","fset"].forEach(i => $(i).classList.remove("hide")); $("fcode").focus();
+function requestReset(){ return oneAtATime(["fsend"], requestReset1); }
+async function requestReset1(){ let email=fixEmailBox("femail").trim(); if(!email){ $("fmsg").textContent="Enter your email."; return; }
+  $("fmsg").innerHTML = lqL("Emailing you a code", "This takes about 5 seconds", {small:true});
+  const d = await post("/forgot",{email});
+  if(d.error){ if(d.error==="no_account"){ $("fmsg").innerHTML = esc(d.message || d.error) + ' New to LOCKqz? <a href="#" onclick="toggle();return false">Create an account</a>.'; return; }
+    $("fmsg").textContent = CODEMSG[d.error] || d.message || d.error;
+    if(d.error==="too_many_codes") ["fcode","fpw","fset"].forEach(i => $(i).classList.remove("hide"));   // the newest code already sent still works
+    return; }
+  if(d.email && d.email !== email){ email = d.email; $("femail").value = email; }
+  ["fcode","fpw","fset"].forEach(i => $(i).classList.remove("hide")); $("fcode").focus(); $("fsend").textContent = "Email me a new code";
   $("fmsg").textContent = "We emailed a 6-digit code to " + email + ". It comes from support@lockqz.com; check Spam if you don't see it. Type it here with your new password."; }
-async function setNewPw(){ const email=fixEmailBox("femail").trim(), code=$("fcode").value.trim(), pw=$("fpw").value;
+function setNewPw(){ return oneAtATime(["fset"], setNewPw1); }
+async function setNewPw1(){ const email=fixEmailBox("femail").trim(), code=$("fcode").value.replace(/\D/g,""), pw=$("fpw").value;
+  if(code.length!==6){ $("fmsg").textContent="Type the 6-digit code from your email."; $("fcode").focus(); return; }
   if(pw.length<8){ $("fmsg").textContent="Password must be at least 8 characters."; return; }
   const d = await post("/forgot/reset",{email,code,password:pw}); if(d.error){ $("fmsg").textContent = d.message || d.error; return; }
   token=d.token; localStorage.setItem("lockqz_token",token); location.hash=""; location.reload(); }
@@ -307,6 +332,8 @@ async function changePw(){ const old = prompt("Current password:"); if(old===nul
   await refresh(); route();
   alert("Password changed."); }
 ["email","pw","name","sucode"].forEach(i=>$(i).addEventListener("keydown",e=>{ if(e.key==="Enter") go(); }));
+$("femail").addEventListener("keydown",e=>{ if(e.key==="Enter") requestReset(); });
+["fcode","fpw"].forEach(i=>$(i).addEventListener("keydown",e=>{ if(e.key==="Enter") setNewPw(); }));
 async function logout(){ await post("/logout"); token=""; localStorage.removeItem("lockqz_token"); location.hash=""; location.reload(); }
 
 // ---- boot ----

@@ -187,7 +187,7 @@ async function suite(label, oldSchema) {
     const D7 = "mac-7777-0000-2222", K7 = await reg(on, D7), S7 = { key: K7, device: D7 }, m0 = mail.length;
     const burst = await Promise.all(Array.from({ length: 8 }, () => call(on, "/verify", { op: "send", email: "burst@usc.edu" }, S7)));
     const ok = burst.filter(x => x.status === 200 && !x.data?.error).length, rows = Number(sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE event='code_sent' AND student='burst@usc.edu'").get().n);
-    check("8 code requests at once for one email: at most 3 codes sent (3 an hour per email), one row per code sent", mail.length - m0 <= 3 && mail.length - m0 === ok && rows === ok && burst.filter(x => x.status === 429).length === 8 - ok, `mailed ${mail.length - m0}, ok ${ok}, rows ${rows}`);
+    check("8 code requests at once for one email: at most 5 codes sent (5 an hour per email), one row per code sent", mail.length - m0 <= 5 && mail.length - m0 === ok && rows === ok && burst.filter(x => x.status === 429).length === 8 - ok, `mailed ${mail.length - m0}, ok ${ok}, rows ${rows}`);
     const s0 = mail.length;
     const sup = await Promise.all(Array.from({ length: 9 }, (_, i) => call(on, "/support", { email: "same@usc.edu", name: "Sam", message: "message number " + i })));
     const sOk = sup.filter(x => x.status === 200 && x.data?.ok).length, sRows = Number(sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE event='support' AND student='same@usc.edu'").get().n);

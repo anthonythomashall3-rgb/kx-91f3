@@ -366,7 +366,7 @@ for (let i = 0; i < 10; i++) await w.api("/login", { email: "prof@usc.edu", pass
 d = dashTab(w); d.el("email").value = "prof@usc.edu"; d.el("pw").value = "profpass1"; await d.run("go()"); await w.idle();
 check("17 after 10 wrong passwords the right one signs in", !/many|wait/i.test(d.el("lerr").textContent) && !d.el("app").classList.contains("hide"), d.el("lerr").textContent);
 d = dashTab(w); d.el("email").value = "admin@usc.edu"; d.el("pw").value = "nope-nope"; await d.run("go()"); await w.idle();
-check("17 wrong password says 'Incorrect password \u2014 try again.'", d.el("lerr").textContent === "Incorrect password \u2014 try again.", d.el("lerr").textContent);
+check("17 wrong password says so and points to Forgot password", d.el("lerr").textContent === "Incorrect password. Try again, or use Forgot password below.", d.el("lerr").textContent);
 
 console.log("low: Activate needs a date; a big class's email goes through the professor's own mail app");
 w = await world(); d = dashTab(w, { token: w.ADMIN, hash: "#admin" }); await w.idle();

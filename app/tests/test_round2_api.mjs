@@ -345,8 +345,8 @@ console.log("R13 small fixes: code re-submit, /pay-sections date, /version, C10 
 
 console.log("R14 (H5, H10) email codes: per-recipient limits; no full name or pay status for strangers");
 { const victim = "nobody1@usc.edu", k = MAILS.length;
-  for (let i = 0; i < 4; i++) { const d = await device("mac-flood-" + i); await call("/verify", { op: "send", email: victim }, { dev: d, ip: "10.77.0." + i }); }
-  check("4 computers asking codes for ONE address within an hour -> only 3 emails", MAILS.slice(k).filter(m => m.to === victim).length === 3, String(MAILS.slice(k).filter(m => m.to === victim).length));
+  for (let i = 0; i < 7; i++) { const d = await device("mac-flood-" + i); await call("/verify", { op: "send", email: victim }, { dev: d, ip: "10.77.0." + i }); }
+  check("7 computers asking codes for ONE address within an hour -> only 5 emails", MAILS.slice(k).filter(m => m.to === victim).length === 5, String(MAILS.slice(k).filter(m => m.to === victim).length));
   const d = await device("mac-check-1");
   r = await call("/verify", { op: "check", email: "s2@usc.edu" }, { dev: d });
   check("/verify check shows only a masked name", r.data?.found === true && r.data?.name === "S*** D***", JSON.stringify(r.data));

@@ -91,10 +91,10 @@ console.log("S1 email code: 5 wrong tries kill the code even when no new code ca
 { const V = "victim3@usc.edu";
   const d = { id: "mac-r3-brute", key: randomBytes(32).toString("hex") };
   await call("/register", { device_id: d.id, key: d.key, platform: "mac", version: "0.4.1" }, { ip: "10.31.0.1" });
-  // 3 codes to the same address in an hour = the per-recipient limit; the 3rd code is live.
-  for (let i = 0; i < 3; i++) await call("/verify", { op: "send", email: V }, { dev: d });
+  // 5 codes to the same address in an hour = the per-recipient limit; the 5th code is live.
+  for (let i = 0; i < 5; i++) await call("/verify", { op: "send", email: V }, { dev: d });
   const live3 = MAILS.filter(m => m.to === V).pop()?.code;
-  check("precondition: 3 codes sent, the 4th is refused", !!live3 && (await call("/verify", { op: "send", email: V }, { dev: d })).status === 429);
+  check("precondition: 5 codes sent, the 6th is refused", !!live3 && (await call("/verify", { op: "send", email: V }, { dev: d })).status === 429);
   const wrong = String((Number(live3) + 1) % 1000000).padStart(6, "0");
   for (let i = 0; i < 4; i++) await call("/verify", { op: "code", email: V, code: wrong }, { dev: d });
   r = await call("/verify", { op: "code", email: V, code: wrong }, { dev: d });

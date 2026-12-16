@@ -213,9 +213,9 @@ try {
   check("wrong code refused, tries left", r.status === 400 && r.data?.error === "wrong_code" && r.data.tries_left === 4, JSON.stringify(r.data));
   for (let i = 0; i < 4; i++) r = await call("/account", { op: "code", email: "gus@usc.edu", code: code === "000000" ? "111111" : "000000" });
   check("5th wrong try kills the code", r.data?.error === "too_many_tries" && (await call("/account", { op: "code", email: "gus@usc.edu", code })).data?.error === "expired");
-  await call("/account", { op: "send", email: "gus@usc.edu" }); await call("/account", { op: "send", email: "gus@usc.edu" });
+  for (let i = 0; i < 4; i++) await call("/account", { op: "send", email: "gus@usc.edu" });
   r = await call("/account", { op: "send", email: "gus@usc.edu" });
-  check("per-recipient limit: 4th code in an hour refused", r.status === 429 && r.data?.error === "too_many_codes", JSON.stringify(r.data));
+  check("per-recipient limit: 6th code in an hour refused", r.status === 429 && r.data?.error === "too_many_codes", JSON.stringify(r.data));
   mails.length = 0;
   await call("/account", { op: "send", email: "cy@usc.edu" });
   r = await call("/account", { op: "code", email: "cy@usc.edu", code: mails.at(-1).code });

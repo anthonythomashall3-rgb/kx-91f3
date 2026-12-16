@@ -119,6 +119,7 @@ run "Virtual machines: no password inside a VM/emulator, live view + gate, admin
 run "Professor fallbacks: let a student in without LOCKqz (gate + code), backup card, extension keep-awake" node --no-warnings test_letin.mjs
 run "Google sign-in: one-time link, ID token checks (key, issuer, audience, expiry, nonce, domain), professor sign-in, apps offer it first" node --no-warnings test_google_signin.mjs
 run "Professor sign-up by email code or USC Google (roster professors claim their email, students/TAs refused, invites still work)" node --no-warnings test_prof_signup.mjs
+run "Sweep 46: a slip in a typed email corrected everywhere, one click = one code, Google sign-in always answered, the sign-in card and student pages (real Chromium)" node --no-warnings test_sweep46.mjs
 run "Professor first visit: names from the class list, Chrome-only set-up on other browsers and phones, Email students chooser, plurals, menu (real Chromium)" node --no-warnings test_prof_polish.mjs
 run "Professors confirmed by their verification email (no admin step; students and taken classes refused); welcome email for accounts that pay (real Chromium)" node --no-warnings test_prof_confirm.mjs
 run "Bug sweep 4: student install emails name the fee and every way to pay, course codes students know (no 20263_14792), renewal email prices" node --no-warnings test_sweep4.mjs

@@ -104,10 +104,10 @@ check("the old right code no longer works after that", r.status === 400 && !row(
 await call("/signup/code", { email: "new@usc.edu" }, { ip: "10.2.0.1" });
 r = await call("/signup", { email: "new@usc.edu", password: "newprof123", code: codeFor("new@usc.edu") }, { ip: "10.2.0.1" });
 check("a fresh code -> account, vouched", r.status === 200 && row("new@usc.edu")?.vouched === 1, JSON.stringify(r.data));
-for (let i = 0; i < 3; i++) last = await call("/signup/code", { email: "lim@usc.edu" }, { ip: "10.2.0.2" });
-check("three codes an hour to one address are fine", last.status === 200, JSON.stringify(last.data));
+for (let i = 0; i < 5; i++) last = await call("/signup/code", { email: "lim@usc.edu" }, { ip: "10.2.0.2" });
+check("five codes an hour to one address are fine", last.status === 200, JSON.stringify(last.data));
 last = await call("/signup/code", { email: "lim@usc.edu" }, { ip: "10.2.0.2" });
-check("the fourth -> 429 too_many_codes", last.status === 429 && last.data?.error === "too_many_codes", JSON.stringify(last.data));
+check("the sixth -> 429 too_many_codes, told to use the newest code", last.status === 429 && last.data?.error === "too_many_codes" && /newest one/.test(last.data?.message || ""), JSON.stringify(last.data));
 r = await call("/signup/code", { email: "not-an-email" });
 check("a bad address -> 400", r.status === 400);
 r = await call("/signup/code", { email: "off@usc.edu" }, { envx: { MAIL_SINK: undefined } });

@@ -230,7 +230,15 @@ function renewUi(email, on){ $("renew").textContent = on === false ? "Turn renew
   $("renew").onclick = async () => { try { const r = await (await fetch(API + "/pay/renew", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ email, on: on === false, t: TOK }) })).json(); if (r.ok) renewUi(email, r.renew); } catch {} }; }
 $("again").addEventListener("click", () => { since = Date.now(); polls = 0; stopPoll(); check(); });
 document.addEventListener("visibilitychange", () => { if (!who) return; if (document.visibilityState === "hidden") stopPoll(); else { since = Date.now(); polls = 0; stopPoll(); check(); } });
-$("f").addEventListener("submit", e => { e.preventDefault(); start($("em").value.trim().toLowerCase()); });
+// A slip in the typed address (".sdu", a space, a comma for a dot, a dot left at the end) is corrected, as on the server:
+// the fee is paid under the email Brightspace uses.
+const mailFix = raw => { let email = String(raw || "").toLowerCase().replace(/\s+/g, "").replace(/[.,;]+$/, "");
+  const at = email.lastIndexOf("@"); if (at > 0) email = email.slice(0, at) + email.slice(at).replace(/,/g, ".");
+  const m = /^(.+\.)([a-z]{2,4})$/.exec(email); if (!m || m[2] === "edu") return email;
+  const l = m[2], near = l.length === 2 ? (l === "ed" || l === "du") : l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
+    : [0, 1, 2, 3].some(i => l.slice(0, i) + l.slice(i + 1) === "edu");
+  return near ? m[1] + "edu" : email; };
+$("f").addEventListener("submit", e => { e.preventDefault(); const em = mailFix($("em").value); $("em").value = em; start(em); });
 const qs = new URLSearchParams(location.search), q = qs.get("email");
 const TOK = qs.get("t") || "", TOK_EMAIL = (q || "").trim().toLowerCase();
 (async () => {

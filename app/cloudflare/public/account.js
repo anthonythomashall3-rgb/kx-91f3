@@ -74,7 +74,7 @@
       var g = el("form", { "class": "lqm-form", novalidate: true }, [
         el("p", { "class": "lqm-small", text: "We emailed a 6-digit code to " + state.email + ". It comes from support@lockqz.com; check Spam if you don't see it." }),
         el("label", { "for": "lqm-code", text: "Code" }),
-        el("input", { id: "lqm-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]*", required: true }),
+        el("input", { id: "lqm-code", type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "12", required: true }),
         el("button", { type: "submit", "class": "lqm-btn lqm-prime", text: state.busy ? "Checking…" : "Sign in", disabled: state.busy }), msgEl(),
         el("div", { "class": "lqm-links" }, [
           el("button", { type: "button", "class": "lqm-link", text: "Send a new code", on: { click: function () { sendCode(state.email); } } }),
@@ -89,18 +89,32 @@
     }
   }
   function focusIn() { var f = acc.querySelector("input") || acc.querySelector("button"); if (f) f.focus(); }
+  // A slip in the address (".sdu", a space, a comma for a dot, a dot left at the end) is corrected, as on the server.
+  function mailFix(raw) {
+    var email = String(raw || "").toLowerCase().replace(/\s+/g, "").replace(/[.,;]+$/, ""), at = email.lastIndexOf("@");
+    if (at > 0) email = email.slice(0, at) + email.slice(at).replace(/,/g, ".");
+    var m = /^(.+\.)([a-z]{2,4})$/.exec(email); if (!m || m[2] === "edu") return email;
+    var l = m[2], near = false, i;
+    if (l.length === 2) near = l === "ed" || l === "du";
+    else if (l.length === 3) { var d = 0; for (i = 0; i < 3; i++) if (l.charAt(i) !== "edu".charAt(i)) d++; near = d === 1 || l.split("").sort().join("") === "deu"; }
+    else for (i = 0; i < 4; i++) if (l.slice(0, i) + l.slice(i + 1) === "edu") near = true;
+    return near ? m[1] + "edu" : email;
+  }
   function sendCode(email) {
-    email = String(email || "").trim().toLowerCase();
+    if (state.busy) return;
+    email = mailFix(email);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { state.msg = "Enter your school email."; state.step = "email"; render(); focusIn(); return; }
     state.email = email; state.busy = true; state.msg = ""; render();
     api({ op: "send", email: email }).then(function (d) {
       state.busy = false;
-      if (d.sent) { state.step = "code"; state.msg = ""; }
-      else state.msg = d.error === "too_many_codes" ? "Too many codes for now. Try again in an hour." : d.error === "mail_busy" ? "Email is busy right now. Try again later." : (d.message || "Could not send the code. Try again.");
+      if (d.sent) { if (d.email) state.email = d.email; state.msg = state.step === "code" ? "New code sent." : ""; state.step = "code"; }
+      else if (d.error === "too_many_codes") { state.step = "code"; state.msg = "We already emailed you several codes. Use the newest one (check Spam or Junk). You can ask for another in an hour."; }
+      else state.msg = d.error === "mail_busy" ? "Email is busy right now. Try again later." : (d.message || "Could not send the code. Try again.");
       render(); focusIn();
     });
   }
   function signIn(code) {
+    if (state.busy) return;
     code = String(code || "").replace(/\D/g, "");
     if (code.length !== 6) { state.msg = "Enter the 6-digit code."; render(); focusIn(); return; }
     state.busy = true; state.msg = ""; render();

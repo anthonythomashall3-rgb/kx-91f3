@@ -432,11 +432,16 @@ const isRegistered = async (db, id) => !!(id && await db.prepare("SELECT 1 AS r 
 const CODE_MS = 15 * 60000, CODE_TRIES = 5;
 // A slip in ".edu" at the end of an email (".sdu", ".esdu", ".eud": one letter wrong, extra or swapped; none is a real
 // ending) is read as ".edu", so an address a browser saved with the slip still signs in and still gets its reset code.
-const eduFix = email => { const m = /^(.+\.)([a-z]{3,4})$/.exec(String(email || "")); if (!m || m[2] === "edu") return String(email || "");
-  const l = m[2], near = l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
+// Also taken out: spaces inside the address, a dot or comma left at its end, a comma typed for a dot after the @; ".ed"
+// and ".du" (a letter short) are read as ".edu" too.
+const eduFix = raw => { let email = String(raw || "").replace(/\s+/g, "").replace(/[.,;]+$/, "");
+  const at = email.lastIndexOf("@"); if (at > 0) email = email.slice(0, at) + email.slice(at).replace(/,/g, ".");
+  const m = /^(.+\.)([a-z]{2,4})$/.exec(email); if (!m || m[2] === "edu") return email;
+  const l = m[2], near = l.length === 2 ? (l === "ed" || l === "du") : l.length === 3 ? ([0, 1, 2].filter(i => l[i] !== "edu"[i]).length === 1 || [...l].sort().join("") === "deu")
     : [0, 1, 2, 3].some(i => l.slice(0, i) + l.slice(i + 1) === "edu");
   return near ? m[1] + "edu" : email; };
 const NO_ACCOUNT = "No LOCKqz account uses that email. Check the spelling.";
+const TOO_MANY_CODES = "We already emailed you several codes. Use the newest one (check Spam or Junk). You can ask for another in an hour.";
 const EMAIL_OK = e => /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e);   // ' is a real email character (o'brien@...)
 // Trial testers (FEE_EXEMPT in wrangler.toml, comma-separated): never pay (student fee or professor fee)
 // and get the test-run welcome. Everyone else pays.
@@ -2264,7 +2269,7 @@ export async function onRequest(context) {
     return { protect, clear };
   }
 
-  // Email a fresh 6-digit code (H5 limits: per computer 5/h 15/day, per RECIPIENT 3/h 5/day across computers and
+  // Email a fresh 6-digit code (H5 limits: per computer 5/h 15/day, per RECIPIENT 5/h 10/day across computers and
   // the download page, per address 1,000/h, global MAIL_DAILY_MAX with half kept for synced class lists) -> null when sent,
   // else the error response. dev = the computer (app email setup) or "web:<email>" (download-page sign-in).
   async function issueEmailCode(dev, email, web = false) {
@@ -2274,11 +2279,11 @@ export async function onRequest(context) {
     // sent, gives its place back.
     const counts = async upTo => db.prepare("SELECT COALESCE(SUM(ts>=? AND device_id=?),0) AS dh, COALESCE(SUM(device_id=?),0) AS dd, COALESCE(SUM(ts>=? AND student=?),0) AS eh, COALESCE(SUM(student=?),0) AS ed, COALESCE(SUM(ts>=? AND detail=?),0) AS ih, COUNT(*) AS total FROM events WHERE event='code_sent' AND " + RL_EV + " AND ts>=?" + (upTo ? " AND id<=?" : ""))
       .bind(hr, dev, dev, hr, email, email, hr, "ip:" + clientIp, since(86400000), ...(upTo ? [upTo] : [])).first();
-    const over = (c, own) => Number(c.dh) - own >= 5 || Number(c.dd) - own >= 15 || Number(c.eh) - own >= 3 || Number(c.ed) - own >= 5 || Number(c.ih) - own >= IP_CODES;
-    if (over(await counts(0), 0)) return json({ error: "too_many_codes", retry_minutes: 60 }, 429);
+    const over = (c, own) => Number(c.dh) - own >= 5 || Number(c.dd) - own >= 15 || Number(c.eh) - own >= 5 || Number(c.ed) - own >= 10 || Number(c.ih) - own >= IP_CODES;
+    if (over(await counts(0), 0)) return json({ error: "too_many_codes", retry_minutes: 60, message: TOO_MANY_CODES }, 429);
     const mine = Number((await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?) RETURNING id").bind(dev, email, null, "code_sent", "ip:" + clientIp, now()).first())?.id) || 0;
     const giveBack = () => db.prepare("DELETE FROM events WHERE id=? AND event='code_sent'").bind(mine).run().catch(() => {});
-    if (over(await counts(mine), 1)) { await giveBack(); return json({ error: "too_many_codes", retry_minutes: 60 }, 429); }
+    if (over(await counts(mine), 1)) { await giveBack(); return json({ error: "too_many_codes", retry_minutes: 60, message: TOO_MANY_CODES }, 429); }
     // The one Gmail budget: codes are essential (room is always kept for them); an email on no synced class
     // list may use only the first half, so a flood of strangers cannot starve real students.
     // With SES on, its budget applies (and Gmail stays the fallback); otherwise the Gmail budget.
@@ -2492,7 +2497,7 @@ export async function onRequest(context) {
       if (!EMAIL_OK(email)) return json({ error: "bad_email" }, 400);
       const rosterName = async () => (await db.prepare("SELECT name FROM roster WHERE email=? AND name IS NOT NULL LIMIT 1").bind(email).first())?.name || null;
       const since = ms => new Date(Date.now() - ms).toISOString();
-      // H5: limits per computer (5/h, 15/day), per RECIPIENT across computers (3/h, 5/day), per IP
+      // H5: limits per computer (5/h, 15/day), per RECIPIENT across computers (5/h, 10/day), per IP
       // (10/h) and global (MAIL_DAILY_MAX); half of the global budget is reserved for addresses on a
       // synced class list. One indexed read covers them all (events(event, ts)).
       const issue = () => issueEmailCode(dev, email);   // email a fresh code (rate-limited) -> null, or the error response
@@ -2888,7 +2893,7 @@ export async function onRequest(context) {
     // budget). Typing it back proves the person owns the inbox, so the account is vouched -- the standing an admin
     // invite gives -- and a professor whose email is already on a course roster claims it with no invite.
     if (p === "/signup/code" && request.method === "POST") {
-      const email = String(body.email||"").trim().toLowerCase();
+      const email = eduFix(String(body.email||"").trim().toLowerCase());
       if (!EMAIL_OK(email)) return json({ error:"enter a valid email" }, 400);
       if (!codesOn) return json({ error:"off", message:"Email codes are off right now. Use Sign in with Google." }, 503);
       const ex = await db.prepare("SELECT role, vouched, verified FROM teachers WHERE email=?").bind(email).first();
@@ -2897,7 +2902,7 @@ export async function onRequest(context) {
       return (await issueEmailCode("prof:" + email, email, "prof")) || json({ ok:true, email });
     }
     if (p === "/signup" && request.method === "POST") {
-      const email = String(body.email||"").trim().toLowerCase(), pw = String(body.password||"");
+      const email = eduFix(String(body.email||"").trim().toLowerCase()), pw = String(body.password||"");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error:"enter a valid email" }, 400);
       if (pw.length < 8) return json({ error:"password must be at least 8 characters" }, 400);
       // An instructor email that an admin/verified professor has already put on a trusted roster is a
@@ -2983,12 +2988,13 @@ export async function onRequest(context) {
     // professor signing in to the dashboard. Failures share the sign-in limit of /login (per IP).
     if (p === "/auth/google" && request.method === "POST") {
       const ip = clientIp, since = new Date(Date.now() - 900000).toISOString();
-      const lf = await db.prepare("SELECT COUNT(*) AS n FROM events WHERE event='login_fail' AND " + RL_EV + " AND ts>? AND device_id=?").bind(since, "ip:" + ip).first();
-      if (Number(lf?.n) >= 30) return json({ error: "too many attempts — wait 15 minutes" }, 429);
+      // Only Google sign-ins that failed from this address count (a wrong password typed at /login from the same
+      // campus address never holds up a Google sign-in); past 30, a failure is answered but no longer logged.
+      const lf = await db.prepare("SELECT COUNT(*) AS n FROM events WHERE event='login_fail' AND " + RL_EV + " AND ts>? AND device_id=? AND substr(detail,1,7)='google:'").bind(since, "ip:" + ip).first();
       const n = typeof body.n === "string" && /^[0-9a-f]{32}$/.test(body.n) ? body.n : null;
       const g = await verifyGoogleIdToken(env, body.credential, n);
       if (!g.ok) {
-        if (g.why !== "off") await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?)").bind("ip:" + ip, null, null, "login_fail", "google:" + g.why, now()).run();
+        if (g.why !== "off" && Number(lf?.n) < 30) await db.prepare("INSERT INTO events (device_id,student,quiz_id,event,detail,ts) VALUES (?,?,?,?,?,?)").bind("ip:" + ip, null, null, "login_fail", "google:" + g.why, now()).run();
         return json({ error: g.why === "off" ? "Google sign-in is off." : "Google sign-in failed. Try again." }, g.why === "off" ? 404 : 401);
       }
       if (n) {
@@ -3246,11 +3252,11 @@ export async function onRequest(context) {
       const op = String(body.op || "");
       if (!acctSecret()) return json({ error: "off", message: "Accounts are not available right now." }, 503);
       if (op === "send" || op === "code") {
-        const email = String(body.email || "").trim().toLowerCase();
+        const email = eduFix(String(body.email || "").trim().toLowerCase());
         if (!EMAIL_OK(email)) return json({ error: "bad_email", message: "Enter your school email." }, 400);
         if (!codesOn) return json({ error: "off", message: "Sign-in is not available right now." }, 503);
         const dev = "web:" + email;
-        if (op === "send") return (await issueEmailCode(dev, email, true)) || json({ ok: true, sent: true, minutes: CODE_MS / 60000 });
+        if (op === "send") return (await issueEmailCode(dev, email, true)) || json({ ok: true, sent: true, email, minutes: CODE_MS / 60000 });
         const row = await db.prepare("SELECT email, code_hash, expires, tries FROM email_codes WHERE device_id=?").bind(dev).first();
         if (!row || row.email !== email || Date.now() > Number(row.expires)) return json({ error: "expired", message: "That code expired. Send a new one." }, 400);
         const given = String(body.code || "").replace(/\D/g, "").slice(0, 6);
