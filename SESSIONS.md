@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-16 05:45 PT — 01UUDg7ZHk: sign-in / sign-up / email-code polish (professor dashboard login card, download-page account menu, pay page email box, API: /signup, /signup/code, /auth/google, /account, email-code limits). Files: app/cloudflare/functions/api/[[route]].js (those routes only), app/cloudflare/public/dashboard.html (login card only), account.js, pay.html, index.html, lq.js, new test_sweep46.mjs.
 
 ## Recently finished
 - 2026-12-15 08:45 PT — 01UUDg7b6q: a Brightspace tab closed before its sync finished (LOCKqz's own background tab, or the professor's within 90 s of a sync starting) is synced again 2 minutes later in a background tab, 3 tries in a row at most (owner, 15 Dec). Professor extension 1.0.22. cws.yml's Firefox signing fetches the signed package itself when web-ext's wait meets a Mozilla server error. test_sync_tab_closed.mjs (13, the real background.js). No files held.
