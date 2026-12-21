@@ -35,7 +35,8 @@ const VARS = {}; { let inVars = false;
     if (/^\[/.test(line)) inVars = /^\[vars\]/.test(line);
     const m = inVars && line.match(/^([A-Z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/); if (m) VARS[m[1]] = m[2] ?? m[3];
   } }
-const env = { ...VARS, DB: db, TEACHER_KEY: "admin-key", REQUIRE_SIGNED: "1", ROT_SECRET: "rs", PW_PEPPER: "pp", LIVE_CACHE_MS: "0", PAID_CACHE_MS: "0",
+// The student fee is off on the live site (21 Dec 2026); G5 checks the pay page as it reads with the fee on.
+const env = { ...VARS, STUDENT_FEE_FROM: "2026-10-25", DB: db, TEACHER_KEY: "admin-key", REQUIRE_SIGNED: "1", ROT_SECRET: "rs", PW_PEPPER: "pp", LIVE_CACHE_MS: "0", PAID_CACHE_MS: "0",
   MAIL_SINK: async m => { mail.push(m); return true; } };
 let ipn = 0;
 async function api(path, body, headers = {}) {
