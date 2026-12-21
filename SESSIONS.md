@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-21 10:00 PT — 01UUDg7b (fee off): app/cloudflare/wrangler.toml (STUDENT_FEE_FROM), app/cloudflare/public/index.html (the line under the install steps), the tests that hold those two.
 
 ## Recently finished
 - 2026-12-16 07:10 PT — 01UUDg7ZHk: sweep 46, signing in and email codes (server + pages; no app or extension change). An address typed with a slip (.sdu, .ed, a space, a comma for a dot, a dot left at the end) is corrected wherever it is typed: professor sign-up (/signup/code, /signup), sign-in, Forgot password, the student account menu (/account), the pay page. The sign-in card: one click = one request (a double click sends one code), Create account with an email that has an account turns to Sign in, an email with no account offers Create an account, Send a new code, Enter works in Forgot password, a code pasted with a space is taken, Show password, the browser saves the email (not the code) as the user name. Google sign-in is answered whatever was typed at /login from the same address. Codes: 5 an hour and 10 a day to one address (were 3 and 5); past that the answer says to use the newest code. Download page: Copy selects the command when the browser refuses the clipboard. test_sweep46.mjs (38, real Chromium). No files held.
