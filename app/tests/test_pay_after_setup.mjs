@@ -84,6 +84,11 @@ check("once the payment arrived: paid, and no pay link any more", r.data.paid ==
 console.log("P3 the email is off on the live site");
 const toml = readFileSync(join(CF, "wrangler.toml"), "utf8");
 check("wrangler.toml sets PAY_NUDGE_HOURS = \"0\"", /^PAY_NUDGE_HOURS = "0"$/m.test(toml));
+// The student fee is off on the live site (owner, 21 Dec 2026), and the download page names payment only while it is on.
+check("wrangler.toml sets STUDENT_FEE_FROM = \"\" (student fee off)", /^STUDENT_FEE_FROM = ""$/m.test(toml));
+{ const page = readFileSync(join(CF, "public", "index.html"), "utf8");
+  check("download page: the line under the install steps says install only, and adds payment from /api/version fee_on",
+    />Install required to open your Brightspace exams\.</.test(page) && /d\.fee_on\) \$\("warntext"\)\.textContent = "Install \+ payment required/.test(page)); }
 const DEV2 = "mac-" + "b2".repeat(16), S2 = { key: await reg(DEV2), device: DEV2 };
 await call(fee, "/verify", { op: "send", email: "bo@usc.edu" }, S2);
 await call(fee, "/verify", { op: "code", email: "bo@usc.edu", code: (mail.at(-1)?.text.match(/\b(\d{6})\b/) || [])[1] }, S2);
