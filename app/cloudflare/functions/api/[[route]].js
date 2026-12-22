@@ -450,6 +450,9 @@ const EMAIL_OK = e => /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e);   // '
 const listSet = v => String(v || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
 const exemptSet = env => new Set([...listSet(env.FEE_EXEMPT), ...listSet(env.FREE_FOREVER)]);
 const isExempt = (env, e) => !!e && exemptSet(env).has(String(e).trim().toLowerCase());
+// Professor fee off (PROF_FEE_OFF = "1"; owner, 21 Dec 2026): no professor is asked to pay. A signed-up professor
+// counts as paid for as long as it is set (nothing is written, so taking it back restores what each had paid).
+const profFree = env => String(env.PROF_FEE_OFF || "") === "1";
 const isForever = (env, e) => !!e && listSet(env.FREE_FOREVER).includes(String(e).trim().toLowerCase());
 const WELCOME_FOREVER = "Welcome to LOCKqz! LOCKqz is free for you, forever.\n\nThank you for joining me on the USC students\u2019 edification journey.\n\nLocks keep honest people honest.";
 const WELCOME = "Welcome to the LOCKqz test run! You are exempt from paying during this trial period. Have fun testing!\n\nThank you for joining me on the USC students\u2019 edification journey.\n\nLocks keep honest people honest.";
@@ -897,7 +900,8 @@ export async function onRequest(context) {
     const t = hdr ? await db.prepare("SELECT id,email,name,role,active_until,verified,bs_user_id,vouched FROM teachers WHERE token=?").bind(hdr).first().catch(()=>null)
           : syncKey ? await db.prepare("SELECT id,email,name,role,active_until,verified,bs_user_id,vouched FROM teachers WHERE sync_key=?").bind(syncKey).first().catch(()=>null) : null;
     const trial = !!t && isExempt(env, t.email) && (Number(t.vouched) === 1 || t.verified === 1);
-    if (t) me = { id:t.id, email:t.email, name:t.name, admin: t.role === "admin", trial, verified: t.role === "admin" || t.verified === 1, active: t.role === "admin" || trial || (!!t.active_until && t.active_until >= laToday()), active_until: t.active_until||null, bs_user_id: t.bs_user_id||null, vouched: t.role === "admin" || Number(t.vouched) === 1 || t.verified === 1 };
+    const free = !!t && profFree(env) && (Number(t.vouched) === 1 || t.verified === 1);
+    if (t) me = { id:t.id, email:t.email, name:t.name, admin: t.role === "admin", trial, verified: t.role === "admin" || t.verified === 1, active: t.role === "admin" || trial || free || (!!t.active_until && t.active_until >= laToday()), active_until: t.active_until||null, bs_user_id: t.bs_user_id||null, vouched: t.role === "admin" || Number(t.vouched) === 1 || t.verified === 1 };
   }
   const clientIp = request.headers.get("CF-Connecting-IP") || "?";
   // Room for one more of a busy public step from this address this hour? One counter row per address per hour
@@ -1057,7 +1061,7 @@ export async function onRequest(context) {
   };
   const courseCovered = async ou => {
     const o = String(ou), d = laToday(), ex = [...exemptSet(env)];
-    const exSql = ex.length ? ` OR lower(t.email) IN (${placeholders(ex.length)})` : "";
+    const exSql = (profFree(env) ? " OR 1=1" : "") + (ex.length ? ` OR lower(t.email) IN (${placeholders(ex.length)})` : "");
     // Covered when the class is ON (not turned off) AND either it has a protected quiz already (only an
     // active professor's quizzes survive -- releaseUnpaid strips an unpaid one's), OR an active, signed-up
     // professor has it synced (covers a brand-new quiz before protect-by-default has run).
@@ -1090,7 +1094,7 @@ export async function onRequest(context) {
              OR EXISTS (SELECT 1 FROM teacher_courses mc LEFT JOIN teachers mt ON mt.id=mc.teacher_id
                   WHERE mc.ou=${col} AND COALESCE(mc.in_sync,1)<>0
                     AND (mc.teacher_id='admin' OR mt.role='admin'
-                         OR ((mt.verified=1 OR mt.vouched=1) AND (COALESCE(mt.active_until,'')>=? OR EXISTS (SELECT 1 FROM paid_sections mp WHERE mp.teacher_id=mt.id AND mp.until>=?)${ex.length ? ` OR lower(mt.email) IN (${placeholders(ex.length)})` : ""})))))`);
+                         OR ((mt.verified=1 OR mt.vouched=1) AND (COALESCE(mt.active_until,'')>=? OR EXISTS (SELECT 1 FROM paid_sections mp WHERE mp.teacher_id=mt.id AND mp.until>=?)${profFree(env) ? " OR 1=1" : ""}${ex.length ? ` OR lower(mt.email) IN (${placeholders(ex.length)})` : ""})))))`);
       args.push(d, d, ...ex);
     }
     if (hold.length) { const h = heldSql(col); parts.push(`NOT ${h.sql}`); args.push(...h.args); }
@@ -1389,7 +1393,7 @@ export async function onRequest(context) {
     const unpaidOus = [...new Set(qs.map(q => String(q.ou)).filter(o => !paidSet.has(o)))];
     const covered = new Set(), ex = [...exemptSet(env)];   // a co-teacher who never pays (FREE_FOREVER / FEE_EXEMPT) counts as active
     for (const part of chunk(unpaidOus, 90))
-      (await db.prepare(`SELECT DISTINCT r.ou AS ou FROM roster r JOIN teachers te ON te.email=r.email AND te.bs_user_id=r.user_id WHERE r.ou IN (${placeholders(part.length)}) AND te.id<>? AND (te.role='admin' OR (te.verified=1 AND (te.active_until>=? OR EXISTS (SELECT 1 FROM paid_sections ps WHERE ps.teacher_id=te.id AND ps.until>=?)${ex.length ? ` OR lower(te.email) IN (${placeholders(ex.length)})` : ""}))) AND ${INSTR_SQL} AND ${TRUSTED_TC}`)
+      (await db.prepare(`SELECT DISTINCT r.ou AS ou FROM roster r JOIN teachers te ON te.email=r.email AND te.bs_user_id=r.user_id WHERE r.ou IN (${placeholders(part.length)}) AND te.id<>? AND (te.role='admin' OR (te.verified=1 AND (te.active_until>=? OR EXISTS (SELECT 1 FROM paid_sections ps WHERE ps.teacher_id=te.id AND ps.until>=?)${profFree(env) ? " OR 1=1" : ""}${ex.length ? ` OR lower(te.email) IN (${placeholders(ex.length)})` : ""}))) AND ${INSTR_SQL} AND ${TRUSTED_TC}`)
         .bind(...part, t.id, laToday(), laToday(), ...ex).all()).results.forEach(x => covered.add(String(x.ou)));
     const st = [];
     for (const q of qs) {
@@ -3145,8 +3149,8 @@ export async function onRequest(context) {
       // Set-up progress per professor (the dashboard's 3 steps): extension check-in, Brightspace classes (+ verified),
       // students emailed, protected exams.
       const r = await db.prepare("SELECT t.id,t.email,t.name,t.role,t.created_at,t.active_until,t.verified,t.ext_seen,(SELECT COUNT(*) FROM paid_sections ps WHERE ps.teacher_id=t.id AND ps.until>=?) AS paid_sections,(SELECT code FROM pay_codes pc WHERE pc.teacher_id=t.id) AS memo,(SELECT COUNT(*) FROM teacher_courses tc WHERE tc.teacher_id=t.id AND COALESCE(tc.in_sync,1)=1) AS classes,(SELECT MAX(tc.synced_at) FROM teacher_courses tc WHERE tc.teacher_id=t.id) AS synced_at,(SELECT MAX(ms.at) FROM teacher_courses tc JOIN mail_sent ms ON ms.ou=tc.ou WHERE tc.teacher_id=t.id AND ms.kind IN ('all','missing')) AS mailed_at,(SELECT COUNT(*) FROM quizzes q WHERE q.teacher_id=t.id) AS protected FROM teachers t ORDER BY t.created_at DESC").bind(laToday()).all();
-      // free: "forever" (FREE_FOREVER) or "trial" (FEE_EXEMPT) -- such an account never needs a date to stay on.
-      return json({ teachers: r.results.map(t => ({ ...t, free: isForever(env, t.email) ? "forever" : isExempt(env, t.email) ? "trial" : null })) });
+      // free: "forever" (FREE_FOREVER), "trial" (FEE_EXEMPT) or "off" (PROF_FEE_OFF: nobody pays) -- such an account never needs a date to stay on.
+      return json({ teachers: r.results.map(t => ({ ...t, free: isForever(env, t.email) ? "forever" : isExempt(env, t.email) ? "trial" : profFree(env) && t.role !== "admin" ? "off" : null })) });
     }
     // Admin only: turn a teacher on (after payment) until a date, or off.
     if (p === "/activate" && request.method === "POST") {

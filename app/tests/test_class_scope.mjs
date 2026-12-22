@@ -100,6 +100,21 @@ addTeacher("t5", "free@usc.edu", { active_until: null }); synced("t5", "5005");
 r = await pw("dev-al01", kA, "5005", "55");
 check("exempt professor's class -> covered (not not_protected)", r.data?.reason !== "not_protected", JSON.stringify(r.data));
 
+console.log("C5b professor fee off (PROF_FEE_OFF = 1): a signed-up professor who never paid counts as paid");
+sqlite.prepare("UPDATE teachers SET token='tok-t4' WHERE id='t4'").run();
+r = await call("/me", {}, { teacher: "tok-t4" });
+check("fee on: the unpaid professor is not active", r.data?.active === false, JSON.stringify(r.data));
+env.PROF_FEE_OFF = "1";
+r = await call("/me", {}, { teacher: "tok-t4" });
+check("fee off: the same professor is active, with nothing written", r.data?.active === true && sqlite.prepare("SELECT active_until FROM teachers WHERE id='t4'").get().active_until === null, JSON.stringify(r.data));
+r = await pw("dev-al01", kA, "4004", "44");
+check("fee off: that professor's class is covered", r.data?.reason !== "not_protected", JSON.stringify(r.data));
+r = await call("/teachers", {}, { teacher: ADMIN });
+check("fee off: the admin's list says so for that professor", (r.data?.teachers || []).find(t => t.id === "t4")?.free === "off", JSON.stringify((r.data?.teachers || []).find(t => t.id === "t4")));
+delete env.PROF_FEE_OFF;
+r = await pw("dev-al01", kA, "4004", "44");
+check("fee on again: as before (not_protected)", r.data?.reason === "not_protected", JSON.stringify(r.data));
+
 console.log("C6 a covered class turned OFF -> not_protected");
 protect("6006", "66"); addTeacher("t6", "prof6@usc.edu", { active_until: future }); synced("t6", "6006");
 r = await pw("dev-al01", kA, "6006", "66");

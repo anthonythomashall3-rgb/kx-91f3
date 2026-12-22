@@ -66,8 +66,11 @@ STUDENT_FEE = "180"
 # The "One step left: pay for LOCKqz" email, hours after an install (0 = off). Off (Anthony, 13 Nov 2026): from 0.6.22 the
 # app opens the student's pay page by itself right after setup, so that email would only spend the daily email allowance.
 PAY_NUDGE_HOURS = "0"
-# Off (owner, 21 Dec 2026): nobody is charged a student fee. "2026-10-25" was the date it started; a date here turns it on again.
-STUDENT_FEE_FROM = ""
+# Off (owner, 21 Dec 2026): nobody is charged a student fee. The line is left out (absent = off; Workers Free counts every
+# variable): STUDENT_FEE_FROM = "2026-10-25" was the date it started, and that line turns it on again.
+# Professor fee off (owner, 21 Dec 2026): no professor is asked to pay; every signed-up professor counts as paid while
+# this is "1". Taking the line out turns the professor fee on again.
+PROF_FEE_OFF = "1"
 # Venmo for students on (Anthony, 26 Oct); its price is STUDENT_OTHER_PRICE (+ income tax).
 STUDENT_VENMO = "1"
 # Business checking: once it is open, put its Zelle email/phone here; students are then shown it
