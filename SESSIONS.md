@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-21 16:50 PT — 01UUDg7b (professor fee off): app/cloudflare/functions/api/[[route]].js (who counts as paid: me, courseCovered, openSql, releaseUnpaid, /teachers), app/cloudflare/wrangler.toml (PROF_FEE_OFF), dashboard.html admin table cell, a new test.
 
 ## Recently finished
 - 2026-12-21 10:40 PT — 01UUDg7b: student fee off (owner, 21 Dec): STUDENT_FEE_FROM empty, so no student is asked to pay and a quiz opens without a payment; the download page's line under the install steps says "Install required" and names payment only while /api/version says the fee is on. test_pay_after_setup P3. run_all green. No files held.
