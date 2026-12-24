@@ -150,6 +150,23 @@ console.log("H1 a new professor's first page: the guided set-up, one step at a t
   const t2 = await txt();
   check("step 2: Open Brightspace, sign in, come back; classes show up by themselves", /Step 2 of 3/.test(t2) && /Open Brightspace/.test(t2) && at(t2, "Click the red button.", "Sign in to Brightspace as usual.") && at(t2, "Sign in to Brightspace as usual.", "Come back to this tab.") && /Your classes show up here by themselves/.test(t2), t2);
   check("step 2 asks LOCKqz again every 10 s for the classes (the wait has a timer)", await pg.evaluate(() => !!WZPOLL));
+  // Brightspace lists this account as the instructor of no course (university staff trying LOCKqz, a new hire):
+  // the step says so, what to ask for, and has Sync now. It goes back to the plain step when a class arrives.
+  check("step 2, first minute: no warning yet", !(await pg.$(".wz .noclass")));
+  await pg.evaluate(() => window.postMessage({ lqz: "failed", error: "You are not an instructor or TA in any active Brightspace course.", lqzExt: 1 }, location.origin));
+  await pg.waitForSelector(".wz .noclass", { timeout: 10000 });
+  const tn = await pg.innerText(".wz .noclass");
+  check("step 2, Brightspace lists no course to instruct: said plainly, with what to ask for (a sandbox course as Instructor)", /^Brightspace does not list you as the Instructor of a course\./.test(tn) && /sandbox course with you as Instructor/.test(tn) && /brightspace@usc\.edu/.test(tn) && /Click Sync now\./.test(tn), tn);
+  check("... with a Sync now button, and the step's own button still there", !!(await pg.$(".wz .noclass button:has-text('Sync now')")) && /Open Brightspace/.test(await txt()) && !/show up here by themselves/.test(await txt()));
+  await pg.evaluate(() => window.postMessage({ lqz: "failed", error: "Brightspace session expired \u2014 reload Brightspace and click Sync again.", lqzExt: 1 }, location.origin));
+  await pg.waitForFunction(() => /session expired/.test(document.querySelector(".wz .noclass")?.innerText || ""), null, { timeout: 10000 });
+  check("another reason Brightspace gave is shown as it is, with the sign-in step first", /Sign in to Brightspace in Chrome\./.test(await pg.innerText(".wz .noclass")));
+  await pg.evaluate(() => { NOCLASS = ""; WZLATE = true; route(); });
+  check("no answer at all after 90 s: 'No classes yet?' with the same steps", /^No classes yet\?/.test(await pg.innerText(".wz .noclass")) && /Sign in to Brightspace in Chrome\./.test(await pg.innerText(".wz .noclass")));
+  await pg.evaluate(() => { WZLATE = false; NOCLASS = "x"; location.hash = ""; localStorage.setItem("lockqz_welcome_newprof@usc.edu", "1"); route(); });
+  check("the home page (set-up skipped) carries the same note under its set-up steps", await pg.waitForSelector("#app > .noclass", { timeout: 10000 }).then(() => true, () => false));
+  await pg.evaluate(() => { NOCLASS = ""; localStorage.removeItem("lockqz_welcome_newprof@usc.edu"); route(); });
+  check("no note once nothing is wrong", !(await pg.$(".noclass")) && /Step 2: Sign in to Brightspace/.test(await txt()));
   await pg.evaluate(() => { BS = Object.assign({}, BS, { courses: [{ ou: "1", name: "FBE 400", students: [{ email: "s@usc.edu" }], quizzes: [] }] }); route(); });
   const t3 = await txt();
   check("step 3: Tell your students, one button, then Send", /Step 3 of 3/.test(t3) && /Step 3: Tell your students/.test(t3) && /Email my students/.test(t3) && /Click Send\./.test(t3), t3);

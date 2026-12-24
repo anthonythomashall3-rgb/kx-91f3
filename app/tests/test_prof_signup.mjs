@@ -197,5 +197,34 @@ check("INVITE_TTL_DAYS=0 disables expiry: expired invite valid again", ec.data?.
 
 r = await call("/invite", { email: "" }, { token: ADMIN });
 check("an invite with no professor email is refused (its account could never verify)", r.status === 400, JSON.stringify(r.data));
+
+console.log("P10 university staff who teach no class (an IT reviewer): an account at once, LOCKqz on in their own sandbox course");
+{
+  const E = { PROF_FEE_OFF: "1" };   // the live setting: no professor fee
+  const soon = h => new Date(Date.now() + h * 3600000).toISOString();
+  const sandbox = (ou, id, email, role, students = []) => ({ ou, name: "Sandbox " + ou, code: "SBX" + ou, role, lis_roles: [],
+    classlist: [{ id, name: "Staff, Sam", email, username: email.split("@")[0], org_id: "9" + ou, role, role_id: 109 }, ...students],
+    quizzes: [{ qi: "1", name: "Practice quiz", active: true, start: soon(24), end: soon(26), due: null, has_password: false }] });
+  const me = async t => (await call("/me", null, { get: true, token: t, envx: E })).data;
+  r = await call("/signup/code", { email: "itstaff@usc.edu" }, { ip: "10.10.0.1" });
+  check("a staff email on no class list gets a sign-up code", r.status === 200 && /^\d{6}$/.test(codeFor("itstaff@usc.edu") || ""), JSON.stringify(r.data));
+  r = await call("/signup", { email: "itstaff@usc.edu", password: "staffpass12", name: "Sam Staff", code: codeFor("itstaff@usc.edu") }, { ip: "10.10.0.1" });
+  const ST = r.data?.token;
+  let m = await me(ST);
+  check("the account opens straight to the dashboard (active, no payment screen), not yet an instructor", r.status === 200 && m.active === true && m.verified === false, JSON.stringify(m));
+  r = await call("/sync", { host: "brightspace.usc.edu", whoami: { id: "st1", name: "Sam Staff" }, courses: [] }, { token: ST, envx: E });
+  check("a first sync with no course is answered (no classes, nothing protected)", r.status === 200 && Array.isArray(r.data?.protect) && !r.data.protect.length && !(await me(ST)).verified, JSON.stringify(r.data));
+  r = await call("/sync", { host: "brightspace.usc.edu", whoami: { id: "st1", name: "Sam Staff" }, courses: [sandbox("7001", "st1", "itstaff@usc.edu", "Instructor")] }, { token: ST, envx: E });
+  m = await me(ST);
+  check("a sandbox course with no students, the account its Instructor: LOCKqz is on and protects its quiz", r.status === 200 && m.verified === true && r.data?.protect?.length === 1 && r.data.protect[0].ou === "7001" && /^LQ-/.test(r.data.protect[0].password || ""), JSON.stringify(r.data).slice(0, 300));
+  r = await call("/bs", null, { get: true, token: ST, envx: E });
+  check("the dashboard lists the sandbox course and its quiz", r.data?.courses?.length === 1 && r.data.courses[0].quizzes?.length === 1 && !r.data.courses[0].roster_hidden, JSON.stringify(r.data).slice(0, 300));
+  for (const [i, role, want] of [[1, "Non-SIS Instructor", true], [2, "Sandbox Instructor", true], [3, "Administrator", false], [4, "Course Builder", false]]) {
+    const em = `staff${i}@usc.edu`;
+    const T = (await call("/auth/google", { credential: idToken({ email: em, name: "Staff " + i }) }, { ip: "10.10.1." + i })).data?.token;
+    r = await call("/sync", { host: "brightspace.usc.edu", whoami: { id: "sg" + i, name: "Staff " + i }, courses: [sandbox("701" + i, "sg" + i, em, role)] }, { token: T, envx: E });
+    check(`Google sign-in, sandbox role "${role}" -> ${want ? "an instructor: LOCKqz on" : "not an instructor: nothing protected"}`, !!T && r.status === 200 && (await me(T)).verified === want && (r.data?.protect?.length === 1) === want, JSON.stringify(r.data).slice(0, 200));
+  }
+}
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
