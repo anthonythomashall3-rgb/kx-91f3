@@ -7,6 +7,7 @@ when you push the finished work.** Do not edit files another session has claimed
 note under "Requests" instead. Stale claims (older than 3 hours with no commit) may be taken over.
 
 ## Working now
+- 2026-12-24 06:45 PT — 01UUDg7YeqwzzK: professor set-up step 2 when Brightspace lists no course to instruct (dashboard.html, tests test_prof_howto / test_prof_signup).
 
 ## Recently finished
 - 2026-12-21 17:40 PT — 01UUDg7b: professor fee off (owner, 21 Dec): PROF_FEE_OFF = "1" in wrangler.toml, so a signed-up professor counts as paid everywhere (dashboard, class coverage, automatic student email, co-taught classes) with nothing written; the admin's list says "fee off". Taking the line out turns the fee on again. STUDENT_FEE_FROM is left out of wrangler.toml (absent = off) to stay at 48 variables. test_class_scope C5b, test_pay_after_setup P3. run_all green. No files held.
